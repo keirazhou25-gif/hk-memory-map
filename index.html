@@ -96,8 +96,8 @@ function state(p){ if(!p.shops.length)return'street';
 /* ========= 地圖（OpenStreetMap；之後可換 Google Maps / Mapbox） ========= */
 map=L.map('map',{zoomControl:false}).setView([22.3193,114.1694],14);
 L.control.zoom({position:'bottomleft'}).addTo(map);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-  {maxZoom:19,attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  {maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
 map.on('click',e=>{ if(!adding)return;
   const n=prompt('這個地點／街道叫什麼？');
   if(n){const p={id:uid(),lat:e.latlng.lat,lng:e.latlng.lng,name:n,shops:[],entries:[]};

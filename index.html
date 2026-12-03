@@ -35,7 +35,7 @@ input[type=range]{accent-color:var(--open)}
 textarea,input.f,select{background:#fafaf8;color:var(--ink);border:1px solid var(--line);border-radius:3px;padding:9px}
 textarea:focus,input.f:focus,select:focus{outline:0;border-color:var(--open);background:#fff}
 h3{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--mute);margin:26px 0 6px;font-weight:600}
-.leaflet-tile-pane{filter:grayscale(1) contrast(.96)}
+.leaflet-tile-pane{filter:grayscale(1) contrast(.88) brightness(1.08)}
 .leaflet-bar a{border-radius:0!important;color:var(--ink)}
 .pin{width:14px;height:14px;margin:19px 6px 0;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #1b1b1b33}
 .pin.open{background:var(--open)}
@@ -53,6 +53,8 @@ h3{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--mute)
 .entry.old{border-color:var(--closed);color:#5f5f5b;font-family:"Songti TC","Noto Serif TC",serif;background:#f6f6f4}
 .entry .meta{font-size:11px;color:var(--mute);margin-bottom:4px;letter-spacing:.04em;white-space:normal}
 summary{color:var(--open)}
+#status{position:absolute;z-index:1000;left:50%;transform:translateX(-50%);bottom:16px;background:#fff;border:1px solid var(--line);border-radius:4px;padding:6px 14px;font-size:12px;color:var(--mute);letter-spacing:.04em;max-width:90%}
+.leaflet-tooltip{font-size:12px;border-radius:3px}
 </style>
 </head>
 <body>
@@ -62,13 +64,13 @@ summary{color:var(--open)}
   <button id="addBtn" onclick="toggleAdd()">＋ 標記新地點</button>
   <div class="row"><label><input type="checkbox" id="tm" onchange="toggleTime()"> 🕰 時光機</label>
     <span id="timebar"><input type="range" id="yr" min="1950" max="2026" value="2026" oninput="setYear()"><b id="yrv">2026</b></span></div>
-  <div class="legend"><i style="background:var(--open)"></i>營業中<i style="background:var(--closed)"></i>已結業<i style="background:var(--street)"></i>街道/空間</div>
+  <div class="legend"><i style="background:var(--open)"></i>營業中<i style="background:var(--closed)"></i>已結業<i style="background:var(--street)"></i>已寫過的街道<i style="background:#7893b0;border:2px solid #fff;box-shadow:0 0 0 1px #aaa"></i>地圖上的店舖（點擊即可寫）<i style="background:#fff;border:2px dashed #8d8d89"></i>當年有、現已不在</div>
   <button onclick="exportData()">匯出</button>
   <button onclick="document.getElementById('imp').click()">匯入</button>
   <input id="imp" type="file" accept=".json" hidden onchange="importData(event)">
 </div>
 <div id="map"></div>
-<div id="panel"></div>
+<div id="panel"></div><div id="status">放大到街道層級，會自動顯示現有店舖與街道</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -79,22 +81,18 @@ const KEY='hk-memory-map-v1', NOW=new Date().getFullYear();
 let places=load(), map, markers={}, adding=false, viewYear=null, curId=null, target='place';
 
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.length)return d}catch(e){}
-  return [
-   {id:'d1',lat:22.3197,lng:114.1694,name:'示例｜旺角某條街（可刪除）',shops:[
-     {id:'s1',name:'示例舊茶餐廳',from:1975,to:2019},{id:'s2',name:'示例新手搖飲店',from:2021,to:null}],
-     entries:[{id:'e1',shop:'s1',year:1995,at:Date.now(),text:'放學後常和同學坐在窗邊卡位，奶茶總是很濃，老闆娘記得我們每個人要什麼。'},
-              {id:'e2',shop:'place',year:2024,at:Date.now(),text:'這條街的黃昏，還是一樣吵，一樣有人情味。'}]}
-  ]}
+  return []}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(places))}catch(e){alert('瀏覽器儲存失敗，請用匯出備份')}}
 const uid=()=>Math.random().toString(36).slice(2,9);
+const endTxt=s=>s.to==null?'至今':s.to+(s.approx?'+':'');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const Y=()=>viewYear??NOW;
-const isOpenAt=(s,y)=>s.from<=y&&(s.to==null||s.to>=y);
+const isOpenAt=(s,y)=>(s.from==null||s.from<=y)&&(s.to==null||s.to>=y);
 function state(p){ if(!p.shops.length)return'street';
   return p.shops.some(s=>isOpenAt(s,Y()))?'open':'closed'}
 
 /* ========= 地圖（OpenStreetMap；之後可換 Google Maps / Mapbox） ========= */
-map=L.map('map',{zoomControl:false}).setView([22.3193,114.1694],14);
+map=L.map('map',{zoomControl:false}).setView([22.3193,114.1694],16);
 L.control.zoom({position:'bottomleft'}).addTo(map);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   {maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
@@ -117,7 +115,7 @@ function toggleTime(){const on=document.getElementById('tm').checked;
   document.getElementById('timebar').classList.toggle('on',on);viewYear=on?+document.getElementById('yr').value:null;
   refresh()}
 function setYear(){viewYear=+document.getElementById('yr').value;document.getElementById('yrv').textContent=viewYear;refresh()}
-function refresh(){draw();if(curId)openPanel(curId,true)}
+function refresh(){draw();if(curId)openPanel(curId,true);clearTimeout(tmo);tmo=setTimeout(loadOSM,600)}
 
 /* ========= 新增模式 / 搜尋 ========= */
 function toggleAdd(){adding=!adding;document.getElementById('map').classList.toggle('adding',adding);
@@ -136,16 +134,16 @@ function openPanel(id,keep){
   const p=places.find(x=>x.id===id);if(!p)return;curId=id;
   if(!keep)target='place';
   if(target!=='place'&&!p.shops.find(s=>s.id===target))target='place';
-  const shops=[...p.shops].sort((a,b)=>a.from-b.from);
+  const shops=[...p.shops].sort((a,b)=>(a.from||0)-(b.from||0));
   const shopHtml=shops.map(s=>{
-    const open=isOpenAt(s,Y()),future=s.from>Y(),ended=s.to!=null&&s.to<Y();
+    const open=isOpenAt(s,Y()),future=s.from!=null&&s.from>Y(),ended=s.to!=null&&s.to<Y();
     const bd=future?'<span class="badge future">尚未開業</span>':ended?'<span class="badge closed">已結業</span>':'<span class="badge open">營業中</span>';
     const dead=s.to!=null&&viewYear==null?'closed':(open?'':'closed');
     return `<div class="shop ${dead} ${target===s.id?'sel':''}">
       <div class="row"><span class="nm">${esc(s.name)}</span>${bd}<span style="flex:1"></span>
-      <button class="sm" onclick="pick('${s.id}')">在此寫作</button><button class="sm" onclick="delShop('${s.id}')">✕</button></div>
-      <div class="yr">${s.from} – ${s.to??'至今'}</div></div>`}).join('')||'<div class="yr">還沒有店鋪，可先直接寫街道的文字</div>';
-  const opts=`<option value="place">📍 這個地點／街道本身</option>`+shops.map(s=>`<option value="${s.id}" ${target===s.id?'selected':''}>🏪 ${esc(s.name)}（${s.from}–${s.to??'至今'}）</option>`).join('');
+      <button class="sm" onclick="pick('${s.id}')">在此寫作</button><button class="sm" onclick="editShop('${s.id}')">年份</button><button class="sm" onclick="delShop('${s.id}')">✕</button></div>
+      <div class="yr">${s.from??'?'} – ${endTxt(s)}</div></div>`}).join('')||'<div class="yr">還沒有店鋪，可先直接寫街道的文字</div>';
+  const opts=`<option value="place">📍 這個地點／街道本身</option>`+shops.map(s=>`<option value="${s.id}" ${target===s.id?'selected':''}>🏪 ${esc(s.name)}（${s.from??'?'}–${endTxt(s)}）</option>`).join('');
   const groups=[{k:'place',label:'📍 地點本身',old:false}].concat(shops.map(s=>({k:s.id,label:'🏪 '+s.name,old:s.to!=null})));
   const ent=groups.map(g=>{const es=p.entries.filter(e=>e.shop===g.k).sort((a,b)=>(a.year||0)-(b.year||0));
     if(!es.length)return'';
@@ -154,7 +152,7 @@ function openPanel(id,keep){
   const el=document.getElementById('panel');
   el.innerHTML=`<div class="row"><input class="f" value="${esc(p.name)}" onchange="rename('${p.id}',this.value)" style="font-weight:700;font-size:17px">
     <button onclick="closePanel()">✕</button></div>
-    <div class="row"><span class="yr" style="flex:1">${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</span><button class="sm" onclick="delPlace('${p.id}')">刪除地點</button></div>
+    <div class="row"><span class="yr" style="flex:1">${p.kind?esc(p.kind)+' · ':''}${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</span><button class="sm" onclick="delPlace('${p.id}')">刪除地點</button></div>
     <h3>這個位置的店鋪時間線</h3>${shopHtml}
     <details><summary style="cursor:pointer;font-size:13px">＋ 新增店鋪</summary>
       <input class="f" id="sn" placeholder="店名">
@@ -172,15 +170,15 @@ function closePanel(){curId=null;document.getElementById('panel').classList.remo
 const cur=()=>places.find(x=>x.id===curId);
 function pick(id){target=id;openPanel(curId,true);document.getElementById('et').focus()}
 function rename(id,v){places.find(x=>x.id===id).name=v;save()}
-function addShop(){const n=sn.value.trim(),f=+sf.value,t=st.value?+st.value:null;
-  if(!n||!f)return alert('請填店名與開業年');if(t&&t<f)return alert('結業年不能早於開業年');
+function addShop(){const n=sn.value.trim(),f=sf.value?+sf.value:null,t=st.value?+st.value:null;
+  if(!n)return alert('請填店名');if(f&&t&&t<f)return alert('結業年不能早於開業年');
   const s={id:uid(),name:n,from:f,to:t};cur().shops.push(s);target=s.id;save();draw();openPanel(curId,true)}
 function delShop(id){if(!confirm('刪除這間店？它的文字也會一併刪除'))return;const p=cur();
   p.shops=p.shops.filter(s=>s.id!==id);p.entries=p.entries.filter(e=>e.shop!==id);save();draw();openPanel(curId)}
 function addEntry(){const t=et.value.trim();if(!t)return;
   cur().entries.push({id:uid(),shop:target,year:ey.value?+ey.value:null,at:Date.now(),text:t});save();openPanel(curId,true)}
 function delEntry(id){const p=cur();p.entries=p.entries.filter(e=>e.id!==id);save();openPanel(curId,true)}
-function delPlace(id){if(!confirm('刪除整個地點及其所有文字？'))return;places=places.filter(p=>p.id!==id);save();closePanel();draw()}
+function delPlace(id){if(!confirm('刪除整個地點及其所有文字？'))return;const p=places.find(x=>x.id===id);places=places.filter(x=>x.id!==id);save();closePanel();draw();if(p&&osmData[p.osm]&&osmData[p.osm].layer)osmData[p.osm].layer.addTo(poiLayer)}
 
 /* ========= 匯出入（備份用，之後換成雲端資料庫） ========= */
 function exportData(){const a=document.createElement('a');
@@ -189,7 +187,110 @@ function exportData(){const a=document.createElement('a');
 function importData(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();
   r.onload=()=>{try{places=JSON.parse(r.result);save();draw();closePanel()}catch(x){alert('檔案格式不正確')}};r.readAsText(f)}
 
-draw();
+function editShop(id){const s=cur().shops.find(x=>x.id===id);
+  const f=prompt('開業年（不知道就留空）',s.from??'');if(f===null)return;
+  const t=prompt('結業年（仍在營業就留空）',s.to??'');if(t===null)return;
+  if((f.trim()&&isNaN(+f))||(t.trim()&&isNaN(+t)))return alert('請輸入數字年份');
+  s.from=f.trim()?+f:null;s.to=t.trim()?+t:null;s.approx=false;save();draw();openPanel(curId,true)}
+
+/* ========= 匯入 OpenStreetMap：現況 + 歷史快照（時光機用） =========
+ 現況：Overpass 即時查詢。歷史：Overpass 的 [date:"年份"] 快照（OSM 約 2008 年後才有資料）。
+ 把「某年有、現在沒有」的店標成灰色虛線＝可能已結業。 */
+const OVP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const wayLayer=L.layerGroup().addTo(map), poiLayer=L.layerGroup().addTo(map);
+const osmData={}, fetched=[], snaps={}; let busy=false, tmo=null, curSnap=null;
+const stEl=document.getElementById('status');
+const BLUE={radius:6,color:'#fff',weight:2,fillColor:'#7893b0',fillOpacity:.95};
+const GONE={radius:6,color:'#8d8d89',weight:2,dashArray:'3 3',fillColor:'#fff',fillOpacity:.95};
+const nameOf=t=>t['name:zh-HK']||t['name:zh']||t.name;
+const kindOf=t=>t.shop?'店舖':t.amenity?'餐飲/服務':t.tourism?'旅遊':'地標';
+const inside=(b,a)=>a.some(x=>b.getSouth()>=x.s&&b.getNorth()<=x.n&&b.getWest()>=x.w&&b.getEast()<=x.e);
+const near=(a,b)=>Math.abs(a.lat-b.lat)<.0007&&Math.abs(a.lng-b.lng)<.0007;
+const bbOf=p=>[p.getSouth(),p.getWest(),p.getNorth(),p.getEast()].join(',');
+const rec=p=>({s:p.getSouth(),w:p.getWest(),n:p.getNorth(),e:p.getEast()});
+const POIQ=bb=>`(node["name"]["shop"](${bb});node["name"]["amenity"~"restaurant|cafe|fast_food|bar|pub|bakery|food_court|cinema|theatre|marketplace|pharmacy|bank|clinic|dentist|school|place_of_worship"](${bb});node["name"]["tourism"~"hotel|hostel|museum|gallery|attraction"](${bb}););out body 1500;`;
+async function ovp(q){for(const u of OVP){try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});if(r.ok)return await r.json()}catch(e){}}return null}
+
+function open_(p,sid){target=sid;openPanel(p.id,true)}
+function adoptPoi(key){let p=places.find(x=>x.osm===key);
+  if(!p){const d=osmData[key],sid=uid();
+    p={id:uid(),osm:key,lat:d.lat,lng:d.lng,name:d.name,kind:d.kind,shops:[{id:sid,name:d.name,from:null,to:null}],entries:[]};
+    places.push(p);save();if(d.layer)poiLayer.removeLayer(d.layer);draw()}
+  open_(p,p.shops[0]?p.shops[0].id:'place')}
+function adoptSnap(y,key){const d=snaps[y].data[key];let p=places.find(x=>x.osm===key);
+  if(!p){p={id:uid(),osm:key,lat:d.lat,lng:d.lng,name:d.name,kind:d.kind,entries:[],
+      shops:[{id:uid(),name:d.name,from:null,to:d.gone?y:null,approx:!!d.gone}]};
+    places.push(p);save();if(d.layer)d.layer.remove();
+    if(osmData[key]&&osmData[key].layer)poiLayer.removeLayer(osmData[key].layer);draw()}
+  open_(p,p.shops[0]?p.shops[0].id:'place')}
+function adoptStreet(name,ll){const key='street:'+name;let p=places.find(x=>x.osm===key);
+  if(!p){p={id:uid(),osm:key,lat:ll.lat,lng:ll.lng,name,kind:'街道',shops:[],entries:[]};places.push(p);save();draw()}
+  open_(p,'place')}
+
+async function loadNow(b){
+  if(inside(b,fetched))return true;
+  const pd=b.pad(.25),bb=bbOf(pd);
+  const data=await ovp(`[out:json][timeout:25];${POIQ(bb)}way["highway"]["name"](${bb});out geom 900;`);
+  if(!data)return false;
+  data.elements.forEach(el=>{
+    if(el.type==='node'){const key='node/'+el.id;if(osmData[key])return;
+      const name=nameOf(el.tags);osmData[key]={name,lat:el.lat,lng:el.lon,kind:kindOf(el.tags)};
+      if(places.some(p=>p.osm===key))return;
+      const c=L.circleMarker([el.lat,el.lon],BLUE).addTo(poiLayer);
+      c.bindTooltip(name+' · '+osmData[key].kind,{direction:'top',offset:[0,-4]});
+      c.on('click',()=>{if(!adding)adoptPoi(key)});osmData[key].layer=c;
+    }else if(el.type==='way'&&el.geometry){const key='way/'+el.id;if(osmData[key])return;osmData[key]=1;
+      const name=nameOf(el.tags),pl=L.polyline(el.geometry.map(g=>[g.lat,g.lon]),{weight:18,opacity:.01,color:'#26446a',lineCap:'round'}).addTo(wayLayer);
+      pl.bindTooltip(name,{sticky:true,direction:'top'});
+      pl.on('mouseover',()=>pl.setStyle({opacity:.3}));pl.on('mouseout',()=>pl.setStyle({opacity:.01}));
+      pl.on('click',e=>{if(!adding)adoptStreet(name,e.latlng)})}});
+  fetched.push(rec(pd));return true}
+
+async function loadSnap(b,y){
+  const sn=snaps[y]||(snaps[y]={fetched:[],data:{},layer:L.layerGroup()});
+  if(!inside(b,sn.fetched)){
+    const pd=b.pad(.25);
+    const data=await ovp(`[out:json][timeout:40][date:"${y}-07-01T00:00:00Z"];${POIQ(bbOf(pd))}`);
+    if(!data)return null;
+    data.elements.forEach(el=>{if(el.type!=='node')return;const key='node/'+el.id;if(sn.data[key])return;
+      sn.data[key]={name:nameOf(el.tags),lat:el.lat,lng:el.lon,kind:kindOf(el.tags)}});
+    sn.fetched.push(rec(pd))}
+  sn.layer.clearLayers();let tot=0,gone=0;
+  const now=Object.values(osmData).filter(v=>v&&v.lat);
+  for(const [key,d] of Object.entries(sn.data)){
+    if(places.some(p=>p.osm===key))continue;
+    const still=!!osmData[key]||now.some(v=>v.name===d.name&&near(v,d));
+    d.gone=!still;tot++;if(d.gone)gone++;
+    const c=L.circleMarker([d.lat,d.lng],still?BLUE:GONE).addTo(sn.layer);
+    c.bindTooltip(`${d.name}${still?'':'（現已不在，可能已結業）'}`,{direction:'top',offset:[0,-4]});
+    c.on('click',()=>{if(!adding)adoptSnap(y,key)});d.layer=c}
+  return {tot,gone}}
+
+function showMode(y){
+  if(curSnap){map.removeLayer(curSnap);curSnap=null}
+  if(y==='none'){map.removeLayer(poiLayer);return}
+  if(y==null){if(!map.hasLayer(poiLayer))poiLayer.addTo(map);return}
+  map.removeLayer(poiLayer);curSnap=snaps[y].layer.addTo(map)}
+const covered=(b,y)=>inside(b,(y==null||y>=NOW||y<2008)?fetched:(snaps[y]?snaps[y].fetched:[]));
+
+async function loadOSM(){
+  const b=map.getBounds(),y=viewYear;
+  if(map.getZoom()<16){stEl.textContent='再放大一點（16 級以上），就會顯示現有店舖與街道';return}
+  if(busy)return;busy=true;let done=false;
+  try{
+    stEl.textContent=y==null?'載入此區域的店舖與街道…':`載入 ${y} 年的歷史快照…（可能要十幾秒）`;
+    if(!await loadNow(b)){stEl.textContent='載入失敗（伺服器忙碌），稍後移動一下地圖會再試';return}
+    if(y==null||y>=NOW){showMode(null);stEl.textContent='點擊店舖圓點或街道即可開始寫'}
+    else if(y<2008){showMode('none');stEl.textContent=`OSM 在 2008 年之前幾乎沒有資料，${y} 年只顯示你寫過的地點`}
+    else{const r=await loadSnap(b,y);
+      if(!r){stEl.textContent='歷史資料載入失敗，稍後再拖一下時光機重試';return}
+      showMode(y);stEl.textContent=`${y} 年：${r.tot} 個店舖，其中 ${r.gone} 個現已不在（灰色虛線＝可能已結業，點擊可記錄）`}
+    done=true;
+  }finally{busy=false}
+  if(done&&(y!==viewYear||!covered(map.getBounds(),viewYear)))setTimeout(loadOSM,300)}
+map.on('moveend',()=>{clearTimeout(tmo);tmo=setTimeout(loadOSM,500)});
+
+draw();loadOSM();
 </script>
 </body>
 </html>

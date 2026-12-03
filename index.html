@@ -56,16 +56,28 @@ summary{color:var(--open)}
 #status{position:absolute;z-index:1000;left:50%;transform:translateX(-50%);bottom:16px;background:#fff;border:1px solid var(--line);border-radius:4px;padding:6px 14px;font-size:12px;color:var(--mute);letter-spacing:.04em;max-width:90%}
 .leaflet-tooltip{font-size:12px;border-radius:3px}
 #alertbar{display:none;position:absolute;z-index:1000;left:12px;top:78px;background:var(--open);color:#fff;border-radius:4px;padding:8px 14px;font-size:13px;cursor:pointer;letter-spacing:.03em}
+.seg{padding:4px!important;display:flex;gap:2px}
+.seg button{border:0;padding:4px 12px}.seg button.on{background:var(--ink);color:#fff}
+.spmk{width:26px;height:26px;border-radius:7px;background:var(--c);border:2px solid #fff;box-shadow:0 1px 7px #0005;display:flex;align-items:center;justify-content:center}
+.spmk.gone{background:#fff;border:2px dashed var(--c)}
+.pw{position:relative;width:26px;height:26px}
+.bm{position:absolute;left:15px;top:6px;width:9px;height:13px;background:#1b1b1b;clip-path:polygon(0 0,100% 0,100% 100%,50% 72%,0 100%)}
+.pin.sp.open,.pin.sp.street{background:var(--c)}.pin.sp.closed{border-color:var(--c)}
+.pin.ghost{background:#fff;border:2px solid var(--c,var(--open))}
+.meta a{color:var(--mute)}
+.sig{text-align:right;font-size:12px;color:var(--mute);margin-top:6px;letter-spacing:.06em;font-family:inherit}
 </style>
 </head>
 <body>
 <div id="top">
   <h1>港憶地圖</h1>
   <div><input id="q" type="text" placeholder="搜尋街道／店名…"><button onclick="search()">搜</button></div>
+  <div class="seg"><button id="mP" onclick="setMode('personal')">個人</button><button id="mS" onclick="setMode('shared')">共享</button></div>
+  <button onclick="showBookmarks()">🔖 我的足跡 <b id="bmN">0</b></button>
   <button id="addBtn" onclick="toggleAdd()">＋ 標記新地點</button>
   <div class="row"><label><input type="checkbox" id="tm" onchange="toggleTime()"> 🕰 時光機</label>
     <span id="timebar"><input type="range" id="yr" min="1950" max="2026" value="2026" oninput="setYear()"><b id="yrv">2026</b></span></div>
-  <div class="legend"><i style="background:var(--open)"></i>營業中<i style="background:var(--closed)"></i>已結業<i style="background:var(--street)"></i>已寫過的街道<i style="background:#7893b0;border:2px solid #fff;box-shadow:0 0 0 1px #aaa"></i>地圖上的店舖（點擊即可寫）<i style="background:#fff;border:2px dashed #8d8d89"></i>當年有、現已不在</div>
+  <div class="legend"><i style="background:var(--open)"></i>營業中<i style="background:var(--closed)"></i>已結業<i style="background:var(--street)"></i>已寫過的街道<i style="background:#7893b0;border:2px solid #fff;box-shadow:0 0 0 1px #aaa"></i>地圖上的店舖（點擊即可寫）<i style="background:#fff;border:2px dashed #8d8d89"></i>當年有、現已不在<i style="background:#8c1d2f"></i>電影院<i style="background:#b7791f"></i>書店</div>
   <button onclick="exportData()">匯出</button>
   <button onclick="document.getElementById('imp').click()">匯入</button>
   <input id="imp" type="file" accept=".json" hidden onchange="importData(event)">
@@ -80,11 +92,20 @@ summary{color:var(--open)}
  這樣舊店的回憶永遠屬於「那間店」，新店開在同一位置也不會覆蓋它。 */
 const KEY='hk-memory-map-v1', NOW=new Date().getFullYear();
 let places=load(), map, markers={}, adding=false, viewYear=null, curId=null, target='place';
+/* 共享模式需要一個 Supabase 專案：把 Project URL 和 anon key 填在這裡，所有訪客就都能用共享模式。 */
+const SB={url:'',key:''};
+const cfg=()=>({url:SB.url||localStorage.getItem('hkmm-sb-url')||'',key:SB.key||localStorage.getItem('hkmm-sb-key')||''});
+const sbOK=()=>{const c=cfg();return !!(c.url&&c.key)};
+let mode=(()=>{try{return localStorage.getItem('hkmm-mode')==='shared'?'shared':'personal'}catch(e){return'personal'}})();
+if(mode==='shared'&&!sbOK())mode='personal';
+const remote={}; let rtm=null;
+const written=p=>p.entries.length>0||p.manual;
 
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.length)return d}catch(e){}
   return []}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(places))}catch(e){alert('瀏覽器儲存失敗，請用匯出備份')}}
 const uid=()=>Math.random().toString(36).slice(2,9);
+const authorName=()=>{try{return localStorage.getItem('hkmm-author')||''}catch(e){return''}};
 const endTxt=s=>s.to==null?'至今':s.to+(s.approx?'+':'');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const Y=()=>viewYear??NOW;
@@ -99,17 +120,23 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   {maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
 map.on('click',e=>{ if(!adding)return;
   const n=prompt('這個地點／街道叫什麼？');
-  if(n){const p={id:uid(),lat:e.latlng.lat,lng:e.latlng.lng,name:n,shops:[],entries:[]};
+  if(n){const p={id:uid(),lat:e.latlng.lat,lng:e.latlng.lng,name:n,manual:true,shops:[],entries:[]};
     places.push(p);save();draw();openPanel(p.id)}
   toggleAdd();});
 
+function addPin(id,lat,lng,title,cls,bm,fn,col){
+  const ic=L.divIcon({className:'',html:`<div class="pw"><div class="pin ${cls}" ${col?`style="--c:${col}"`:''}></div>${bm?'<i class="bm"></i>':''}</div>`,iconSize:[26,26],iconAnchor:[13,26]});
+  markers[id]=L.marker([lat,lng],{icon:ic,title}).addTo(map).on('click',()=>{if(!adding)fn()})}
 function draw(){
   Object.values(markers).forEach(m=>m.remove());markers={};
-  places.forEach(p=>{
-    const ic=L.divIcon({className:'',html:`<div class="pin ${state(p)}"></div>`,iconSize:[26,26],iconAnchor:[13,26]});
-    markers[p.id]=L.marker([p.lat,p.lng],{icon:ic,title:p.name}).addTo(map).on('click',()=>{if(!adding)openPanel(p.id)});
-  });
-}
+  const wk=new Set();
+  places.forEach(p=>{if(!written(p))return;wk.add(p.osm||p.id);const sp=SP[p.kind];
+    addPin(p.id,p.lat,p.lng,p.name,state(p)+(sp?' sp':''),p.entries.length>0,()=>openPanel(p.id),sp&&sp.c)});
+  if(mode==='shared')Object.entries(remote).forEach(([k,r])=>{if(wk.has(k))return;const sp=SP[r.kind];
+    addPin('r:'+k,r.lat,r.lng,r.name,'ghost',false,()=>adoptRemote(k),sp&&sp.c)});
+  Object.entries(osmData).forEach(([k,d])=>{if(d&&d.layer){const w=wk.has(k)&&places.some(p=>p.osm===k&&written(p));
+    if(w)poiLayer.removeLayer(d.layer);else if(!poiLayer.hasLayer(d.layer))poiLayer.addLayer(d.layer)}});
+  const n=document.getElementById('bmN');if(n)n.textContent=places.filter(p=>p.entries.length).length}
 
 /* ========= 時光機 ========= */
 function toggleTime(){const on=document.getElementById('tm').checked;
@@ -127,7 +154,7 @@ async function search(){const q=document.getElementById('q').value.trim();if(!q)
     const d=await r.json();if(!d.length)return alert('找不到，試試更完整的名稱');
     const {lat,lon,display_name}=d[0];map.flyTo([+lat,+lon],18);
     if(confirm('在這裡建立地點？\n'+display_name.slice(0,60))){
-      const p={id:uid(),lat:+lat,lng:+lon,name:q,shops:[],entries:[]};places.push(p);save();draw();openPanel(p.id)}
+      const p={id:uid(),lat:+lat,lng:+lon,name:q,manual:true,shops:[],entries:[]};places.push(p);save();draw();openPanel(p.id)}
   }catch(e){alert('搜尋失敗（需連網）')}}
 
 /* ========= 側邊面板 ========= */
@@ -146,10 +173,10 @@ function openPanel(id,keep){
       <div class="yr">${s.from??'?'} – ${endTxt(s)}</div></div>`}).join('')||'<div class="yr">還沒有店鋪，可先直接寫街道的文字</div>';
   const opts=`<option value="place">📍 這個地點／街道本身</option>`+shops.map(s=>`<option value="${s.id}" ${target===s.id?'selected':''}>🏪 ${esc(s.name)}（${s.from??'?'}–${endTxt(s)}）</option>`).join('');
   const groups=[{k:'place',label:'📍 地點本身',old:false}].concat(shops.map(s=>({k:s.id,label:'🏪 '+s.name,old:s.to!=null})));
-  const ent=groups.map(g=>{const es=p.entries.filter(e=>e.shop===g.k).sort((a,b)=>(a.year||0)-(b.year||0));
+  const ent=groups.map(g=>{const es=entriesOf(p).filter(e=>e.shop===g.k).sort((a,b)=>(a.year||0)-(b.year||0));
     if(!es.length)return'';
     return `<h3>${esc(g.label)}</h3>`+es.map(e=>`<div class="entry ${g.old?'old':''}"><div class="meta">${e.year?'記憶中的 '+e.year+' 年 · ':''}寫於 ${new Date(e.at).toLocaleDateString('zh-HK')}
-      <a href="#" onclick="delEntry('${e.id}');return false" style="float:right;color:var(--mute)">刪除</a></div>${esc(e.text)}</div>`).join('')}).join('')||'<div class="yr">這裡還沒有文字，寫下第一段吧。</div>';
+      ${entryActs(e)}</div>${esc(e.text)}<div class="sig">— ${esc(e.author||'匿名')}</div></div>`).join('')}).join('')||'<div class="yr">這裡還沒有文字，寫下第一段吧。</div>';
   const el=document.getElementById('panel');
   el.innerHTML=`<div class="row"><input class="f" value="${esc(p.name)}" onchange="rename('${p.id}',this.value)" style="font-weight:700;font-size:17px">
     <button onclick="closePanel()">✕</button></div>
@@ -164,6 +191,7 @@ function openPanel(id,keep){
     <select onchange="target=this.value;openPanel('${p.id}',true)">${opts}</select>
     <input class="f" id="ey" type="number" placeholder="這段記憶發生在哪一年（選填）">
     <textarea id="et" placeholder="在這裡寫下你與這個地方的故事…"></textarea>
+    <input class="f" id="ea" placeholder="署名（寫名字或筆名，留空即匿名）" value="${esc(authorName())}">
     <button class="pri" onclick="addEntry()">發佈</button>${ent}`;
   el.classList.add('on');
 }
@@ -177,9 +205,12 @@ function addShop(){const n=sn.value.trim(),f=sf.value?+sf.value:null,t=st.value?
 function delShop(id){if(!confirm('刪除這間店？它的文字也會一併刪除'))return;const p=cur();
   p.shops=p.shops.filter(s=>s.id!==id);p.entries=p.entries.filter(e=>e.shop!==id);save();draw();openPanel(curId)}
 function addEntry(){const t=et.value.trim();if(!t)return;
-  cur().entries.push({id:uid(),shop:target,year:ey.value?+ey.value:null,at:Date.now(),text:t});save();openPanel(curId,true)}
-function delEntry(id){const p=cur();p.entries=p.entries.filter(e=>e.id!==id);save();openPanel(curId,true)}
-function delPlace(id){if(!confirm('刪除整個地點及其所有文字？'))return;const p=places.find(x=>x.id===id);places=places.filter(x=>x.id!==id);save();closePanel();draw();if(p&&osmData[p.osm]&&osmData[p.osm].layer)osmData[p.osm].layer.addTo(poiLayer)}
+  const e={id:uid(),shop:target,year:ey.value?+ey.value:null,at:Date.now(),text:t,author:ea.value.trim()||'匿名'};
+  try{localStorage.setItem('hkmm-author',ea.value.trim())}catch(x){}
+  cur().entries.push(e);save();draw();
+  if(mode==='shared'&&sbOK())shareEntry(e.id);else openPanel(curId,true)}
+function delEntry(id){const p=cur();p.entries=p.entries.filter(e=>e.id!==id);save();draw();openPanel(curId,true)}
+function delPlace(id){if(!confirm('刪除整個地點及其所有文字？'))return;const p=places.find(x=>x.id===id);places=places.filter(x=>x.id!==id);save();closePanel();draw()}
 
 /* ========= 匯出入（備份用，之後換成雲端資料庫） ========= */
 function exportData(){const a=document.createElement('a');
@@ -203,13 +234,17 @@ const osmData={}, fetched=[], snaps={}; let busy=false, tmo=null, curSnap=null, 
 const stEl=document.getElementById('status');
 const BLUE={radius:6,color:'#fff',weight:2,fillColor:'#7893b0',fillOpacity:.95};
 const GONE={radius:6,color:'#8d8d89',weight:2,dashArray:'3 3',fillColor:'#fff',fillOpacity:.95};
+const SP={
+ '電影院':{c:'#8c1d2f',emo:'🎬',svg:c=>`<svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 1.5v9l7.5-4.5z" fill="${c}"/></svg>`},
+ '書店':{c:'#b7791f',emo:'📖',svg:c=>`<svg width="14" height="14" viewBox="0 0 14 14"><path d="M1.5 2.6C3.4 2.1 5.5 2.3 7 3.5c1.5-1.2 3.6-1.4 5.5-.9v8.2c-1.9-.5-4-.3-5.5.9-1.5-1.2-3.6-1.4-5.5-.9z" fill="${c}"/></svg>`}};
+const icon=(k,gone)=>L.divIcon({className:'',html:`<div class="spmk${gone?' gone':''}" style="--c:${SP[k].c}">${SP[k].svg(gone?SP[k].c:'#fff')}</div>`,iconSize:[26,26],iconAnchor:[13,13]});
 const nameOf=t=>t['name:zh-HK']||t['name:zh']||t.name;
-const kindOf=t=>t.shop?'店舖':t.amenity?'餐飲/服務':t.tourism?'旅遊':'地標';
+const kindOf=t=>t.amenity==='cinema'?'電影院':t.shop==='books'?'書店':t.amenity==='theatre'?'劇院':t.shop?'店舖':t.amenity?'餐飲/服務':t.tourism?'旅遊':'地標';
 const inside=(b,a)=>a.some(x=>b.getSouth()>=x.s&&b.getNorth()<=x.n&&b.getWest()>=x.w&&b.getEast()<=x.e);
 const near=(a,b)=>Math.abs(a.lat-b.lat)<.0007&&Math.abs(a.lng-b.lng)<.0007;
 const bbOf=p=>[p.getSouth(),p.getWest(),p.getNorth(),p.getEast()].join(',');
 const rec=p=>({s:p.getSouth(),w:p.getWest(),n:p.getNorth(),e:p.getEast()});
-const POIQ=bb=>`(node["name"]["shop"](${bb});node["name"]["amenity"~"restaurant|cafe|fast_food|bar|pub|bakery|food_court|cinema|theatre|marketplace|pharmacy|bank|clinic|dentist|school|place_of_worship"](${bb});node["name"]["tourism"~"hotel|hostel|museum|gallery|attraction"](${bb}););out body 1500;`;
+const POIQ=bb=>`(node["name"]["shop"](${bb});node["name"]["amenity"~"restaurant|cafe|fast_food|bar|pub|bakery|food_court|cinema|theatre|marketplace|pharmacy|bank|clinic|dentist|school|place_of_worship"](${bb});node["name"]["tourism"~"hotel|hostel|museum|gallery|attraction"](${bb}););out body 1500;(way["amenity"="cinema"]["name"](${bb});relation["amenity"="cinema"]["name"](${bb});way["shop"="books"]["name"](${bb});relation["shop"="books"]["name"](${bb}););out center 150;`;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function ovp(q,ms=20000){ /* 先問第一台，2.5 秒沒回應就同時問下一台，誰先回就用誰 */
   const ctl=OVP.map(()=>new AbortController()),body='data='+encodeURIComponent(q);
@@ -225,13 +260,12 @@ function open_(p,sid){target=sid;openPanel(p.id,true)}
 function adoptPoi(key){let p=places.find(x=>x.osm===key);
   if(!p){const d=osmData[key],sid=uid();
     p={id:uid(),osm:key,lat:d.lat,lng:d.lng,name:d.name,kind:d.kind,osmName:d.name,seen:NOW,shops:[{id:sid,name:d.name,from:null,to:null}],entries:[]};
-    places.push(p);save();if(d.layer)poiLayer.removeLayer(d.layer);draw()}
+    places.push(p);save();draw()}
   open_(p,p.shops[0]?p.shops[0].id:'place')}
 function adoptSnap(y,key){const d=snaps[y].data[key];let p=places.find(x=>x.osm===key);
   if(!p){p={id:uid(),osm:key,lat:d.lat,lng:d.lng,name:d.name,kind:d.kind,entries:[],osmName:d.name,seen:d.gone?null:NOW,
       shops:[{id:uid(),name:d.name,from:null,to:d.gone?y:null,approx:!!d.gone}]};
-    places.push(p);save();if(d.layer)d.layer.remove();
-    if(osmData[key]&&osmData[key].layer)poiLayer.removeLayer(osmData[key].layer);draw()}
+    places.push(p);save();draw()}
   open_(p,p.shops[0]?p.shops[0].id:'place')}
 function adoptStreet(name,ll){const key='street:'+name;let p=places.find(x=>x.osm===key);
   if(!p){p={id:uid(),osm:key,lat:ll.lat,lng:ll.lng,name,kind:'街道',shops:[],entries:[]};places.push(p);save();draw()}
@@ -240,10 +274,13 @@ function adoptStreet(name,ll){const key='street:'+name;let p=places.find(x=>x.os
 /* ===== 分區載入：畫面切成小格，逐格載入，先看到先載入的；結果存在瀏覽器 3 天，下次秒開 ===== */
 const CELL=0.01, cellsDone=new Set(), ck=(i,j)=>i+'_'+j;
 function cellsIn(b){const o=[];for(let i=Math.floor(b.getSouth()/CELL);i<=Math.floor(b.getNorth()/CELL);i++)for(let j=Math.floor(b.getWest()/CELL);j<=Math.floor(b.getEast()/CELL);j++)o.push([i,j]);return o}
-function addPoi(r){const key='node/'+r.i;if(osmData[key])return;
-  osmData[key]={name:r.n,lat:r.la,lng:r.lo,kind:r.k};if(places.some(p=>p.osm===key))return;
-  const c=L.circleMarker([r.la,r.lo],BLUE).addTo(poiLayer);
-  c.bindTooltip(r.n+' · '+r.k,{direction:'top',offset:[0,-4]});c.on('click',()=>{if(!adding)adoptPoi(key)});osmData[key].layer=c}
+function addPoi(r){const key=(r.t||'node')+'/'+r.i;if(osmData[key])return;
+  osmData[key]={name:r.n,lat:r.la,lng:r.lo,kind:r.k};
+  const sp=SP[r.k];
+  const c=sp?L.marker([r.la,r.lo],{icon:icon(r.k),zIndexOffset:500}):L.circleMarker([r.la,r.lo],BLUE);
+  c.bindTooltip((sp?sp.emo+' ':'')+r.n+' · '+r.k,{direction:'top',offset:[0,sp?-12:-4]});
+  c.on('click',()=>{if(!adding)adoptPoi(key)});osmData[key].layer=c;
+  if(!places.some(p=>p.osm===key&&written(p)))poiLayer.addLayer(c)}
 function addWay(r){const key='way/'+r.i;if(osmData[key])return;osmData[key]=1;
   const pl=L.polyline(r.g,{weight:18,opacity:.01,color:'#26446a',lineCap:'round'}).addTo(wayLayer);
   pl.bindTooltip(r.n,{sticky:true,direction:'top'});
@@ -251,17 +288,18 @@ function addWay(r){const key='way/'+r.i;if(osmData[key])return;osmData[key]=1;
   pl.on('click',e=>{if(!adding)adoptStreet(r.n,e.latlng)})}
 function ingest(c){c.p.forEach(addPoi);c.w.forEach(addWay)}
 async function loadCell(i,j){
-  const key='ovc1:'+ck(i,j);
+  const key='ovc2:'+ck(i,j);
   try{const c=JSON.parse(localStorage.getItem(key));if(c&&Date.now()-c.t<3*864e5){ingest(c);cellsDone.add(ck(i,j));return true}}catch(e){}
   const bb=[i*CELL,j*CELL,(i+1)*CELL,(j+1)*CELL].join(',');
   const data=await ovp(`[out:json][timeout:25];${POIQ(bb)}way["highway"]["name"]["highway"!~"footway|path|steps|service|track|cycleway|corridor|bridleway|proposed|construction"](${bb});out geom 400;`);
   if(!data)return false;
   const c={t:Date.now(),p:[],w:[]};
   data.elements.forEach(el=>{
-    if(el.type==='node')c.p.push({i:el.id,la:el.lat,lo:el.lon,n:nameOf(el.tags),k:kindOf(el.tags)});
+    if(el.center)c.p.push({t:el.type,i:el.id,la:el.center.lat,lo:el.center.lon,n:nameOf(el.tags),k:kindOf(el.tags)});
+    else if(el.type==='node')c.p.push({i:el.id,la:el.lat,lo:el.lon,n:nameOf(el.tags),k:kindOf(el.tags)});
     else if(el.type==='way'&&el.geometry&&nameOf(el.tags))c.w.push({i:el.id,n:nameOf(el.tags),g:el.geometry.map(g=>[+g.lat.toFixed(5),+g.lon.toFixed(5)])})});
   ingest(c);cellsDone.add(ck(i,j));
-  try{localStorage.setItem(key,JSON.stringify(c))}catch(e){try{Object.keys(localStorage).filter(k=>k.startsWith('ovc1:')).forEach(k=>localStorage.removeItem(k))}catch(x){}}
+  try{localStorage.setItem(key,JSON.stringify(c))}catch(e){try{Object.keys(localStorage).filter(k=>k.startsWith('ovc2:')).forEach(k=>localStorage.removeItem(k))}catch(x){}}
   return true}
 async function loadNow(b,prog){
   const ctr=b.getCenter(),d=a=>((a[0]+.5)*CELL-ctr.lat)**2+((a[1]+.5)*CELL-ctr.lng)**2;
@@ -275,17 +313,18 @@ async function loadSnap(b,y){
     const pd=b.pad(.05);
     const data=await ovp(`[out:json][timeout:40][date:"${y}-07-01T00:00:00Z"];${POIQ(bbOf(pd))}`);
     if(!data)return null;
-    data.elements.forEach(el=>{if(el.type!=='node')return;const key='node/'+el.id;if(sn.data[key])return;
-      sn.data[key]={name:nameOf(el.tags),lat:el.lat,lng:el.lon,kind:kindOf(el.tags)}});
+    data.elements.forEach(el=>{const la=el.lat??(el.center&&el.center.lat),lo=el.lon??(el.center&&el.center.lon);if(la==null||!el.tags)return;
+      const key=el.type+'/'+el.id;if(sn.data[key])return;sn.data[key]={name:nameOf(el.tags),lat:la,lng:lo,kind:kindOf(el.tags)}});
     sn.fetched.push(rec(pd))}
   sn.layer.clearLayers();let tot=0,gone=0;
   const now=Object.values(osmData).filter(v=>v&&v.lat);
   for(const [key,d] of Object.entries(sn.data)){
-    if(places.some(p=>p.osm===key))continue;
+    if(places.some(p=>p.osm===key&&written(p)))continue;
     const still=!!osmData[key]||now.some(v=>v.name===d.name&&near(v,d));
     d.gone=!still;tot++;if(d.gone)gone++;
-    const c=L.circleMarker([d.lat,d.lng],still?BLUE:GONE).addTo(sn.layer);
-    c.bindTooltip(`${d.name}${still?'':'（現已不在，可能已結業）'}`,{direction:'top',offset:[0,-4]});
+    const sp=SP[d.kind];
+    const c=(sp?L.marker([d.lat,d.lng],{icon:icon(d.kind,!still),zIndexOffset:500}):L.circleMarker([d.lat,d.lng],still?BLUE:GONE)).addTo(sn.layer);
+    c.bindTooltip(`${sp?sp.emo+' ':''}${d.name}${still?'':'（現已不在，可能已結業）'}`,{direction:'top',offset:[0,-4]});
     c.on('click',()=>{if(!adding)adoptSnap(y,key)});d.layer=c}
   return {tot,gone}}
 
@@ -311,14 +350,14 @@ async function loadOSM(){
     done=true;retry=0;
   }finally{busy=false}
   if(done&&(y!==viewYear||!covered(map.getBounds(),viewYear)))setTimeout(loadOSM,300)}
-map.on('moveend',()=>{clearTimeout(tmo);tmo=setTimeout(loadOSM,500)});
+map.on('moveend',()=>{clearTimeout(tmo);tmo=setTimeout(loadOSM,500);clearTimeout(rtm);rtm=setTimeout(loadRemote,800)});
 
 
 /* ========= 自動偵測：你記錄過的店在 OSM 上消失／改名 → 建議轉為「回憶篇章」 =========
  每次打開網站，用 id 向 OSM 查你已記錄的店（很輕量）。偵測到變動不會直接改，由你確認，避免 OSM 整理資料造成誤判。 */
 let changes=[];
 async function checkChanges(){
-  const ps=places.filter(p=>p.osm&&p.osm.startsWith('node/')&&p.shops.some(s=>s.to==null));
+  const ps=places.filter(p=>p.osm&&p.osm.startsWith('node/')&&written(p)&&p.shops.some(s=>s.to==null));
   if(!ps.length)return;
   const data=await ovp(`[out:json][timeout:25];node(id:${ps.map(p=>p.osm.slice(5)).slice(0,400).join(',')});out body;`);
   if(!data)return;
@@ -349,7 +388,95 @@ function applyChange(i){const c=changes[i],p=places.find(x=>x.id===c.pid);
 function ignoreChange(i){const c=changes[i],p=places.find(x=>x.id===c.pid);
   p.ignore=c.type+(c.nn||'');save();changes.splice(i,1);afterReview()}
 
-draw();loadOSM();checkChanges();
+let spTry=0;
+async function loadSpecials(){let list=null;const key='ovsp1';
+  try{const c=JSON.parse(localStorage.getItem(key));if(c&&Date.now()-c.t<3*864e5)list=c.l}catch(e){}
+  if(!list){const d=await ovp('[out:json][timeout:30];(nwr["amenity"="cinema"]["name"](22.15,113.82,22.57,114.45);nwr["shop"="books"]["name"](22.15,113.82,22.57,114.45););out center 2500;');
+    if(!d){if(++spTry<=4)setTimeout(loadSpecials,8000*spTry);return}
+    list=d.elements.map(el=>{const la=el.lat??(el.center&&el.center.lat),lo=el.lon??(el.center&&el.center.lon);
+      return la==null?null:{t:el.type,i:el.id,la,lo,n:nameOf(el.tags),k:kindOf(el.tags)}}).filter(Boolean);
+    try{localStorage.setItem(key,JSON.stringify({t:Date.now(),l:list}))}catch(e){}}
+  list.forEach(addPoi);draw()}
+try{Object.keys(localStorage).filter(k=>k.startsWith('ovc1:')||k==='ovcine1'||k==='ovcine2'||k==='ovsp0').forEach(k=>localStorage.removeItem(k))}catch(e){}
+
+/* ========= 個人模式 / 共享模式 ========= */
+async function sbFetch(path,opt={}){const c=cfg();
+  const r=await fetch(c.url.replace(/\/$/,'')+'/rest/v1/'+path,{...opt,headers:{apikey:c.key,Authorization:'Bearer '+c.key,'Content-Type':'application/json',...(opt.headers||{})}});
+  if(!r.ok)throw new Error(await r.text());return r.status===204?null:r.json()}
+function addRemote(row){const k=row.place_key;
+  const r=remote[k]||(remote[k]={name:row.place_name,lat:row.lat,lng:row.lng,kind:row.kind,shops:{},entries:[],ids:new Set()});
+  if(r.ids.has(row.id))return;r.ids.add(row.id);r.entries.push(row);
+  if(row.shop_name){const s=r.shops[row.shop_name]||(r.shops[row.shop_name]={from:null,to:null});
+    if(row.shop_from!=null)s.from=row.shop_from;if(row.shop_to!=null)s.to=row.shop_to}}
+async function loadRemote(){
+  if(mode!=='shared'||!sbOK())return;const b=map.getBounds().pad(.1);
+  try{const rows=await sbFetch(`memories?select=*&lat=gte.${b.getSouth()}&lat=lte.${b.getNorth()}&lng=gte.${b.getWest()}&lng=lte.${b.getEast()}&order=created_at.desc&limit=1000`);
+    rows.forEach(addRemote);draw();const t=document.getElementById('et');if(curId&&!(t&&t.value))openPanel(curId,true)
+  }catch(e){stEl.textContent='共享伺服器連線失敗，請檢查設定：'+String(e.message).slice(0,60)}}
+function entriesOf(p){let es=p.entries;
+  if(mode==='shared'&&sbOK()){const r=remote[p.osm||p.id];
+    if(r){const mine=new Set(p.entries.map(e=>e.sid).filter(Boolean)),byName={};p.shops.forEach(s=>byName[s.name]=s.id);
+      es=es.concat(r.entries.filter(x=>!mine.has(x.id)).map(x=>({id:'r'+x.id,remote:true,year:x.year,at:Date.parse(x.created_at),author:x.author,
+        shop:x.shop_name?(byName[x.shop_name]||'place'):'place',text:(x.shop_name&&!byName[x.shop_name]?'【'+x.shop_name+'】':'')+x.text})))}}
+  return es}
+function entryActs(e){if(e.remote)return '<span style="float:right">來自共享</span>';
+  return `<span style="float:right">${mode==='shared'&&!e.sid?`<a href="#" onclick="shareEntry('${e.id}');return false">分享</a> · `:''}<a href="#" onclick="delEntry('${e.id}');return false">刪除</a></span>`}
+async function shareEntry(eid){const p=cur();if(!p)return;const e=p.entries.find(x=>x.id===eid);if(!e)return;const sh=p.shops.find(s=>s.id===e.shop);
+  if(!sbOK()){alert('還沒連上共享伺服器');return}
+  try{const rows=await sbFetch('memories',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({
+      place_key:p.osm||p.id,place_name:p.name,lat:p.lat,lng:p.lng,kind:p.kind||null,shop_name:sh?sh.name:null,
+      shop_from:sh?sh.from:null,shop_to:sh?sh.to:null,year:e.year,text:e.text,author:e.author})});
+    e.sid=rows[0].id;save();addRemote(rows[0])}catch(x){alert('分享失敗，文字已先存在你的個人紀錄裡。\n'+String(x.message).slice(0,80))}
+  openPanel(curId,true)}
+function adoptRemote(key){let p=places.find(x=>(x.osm||x.id)===key);
+  if(!p){const r=remote[key],isO=/^(node|way|relation|street)[\/:]/.test(key);
+    p={id:isO?uid():key,osm:isO?key:undefined,lat:r.lat,lng:r.lng,name:r.name,kind:r.kind||undefined,entries:[],
+       shops:Object.entries(r.shops).map(([n,v])=>({id:uid(),name:n,from:v.from,to:v.to}))};
+    places.push(p);save()}
+  draw();openPanel(p.id)}
+function updateModeUI(){document.getElementById('mP').classList.toggle('on',mode==='personal');document.getElementById('mS').classList.toggle('on',mode==='shared')}
+function setMode(m){
+  if(m==='shared'){if(!sbOK()){showSharedSetup();return}
+    try{if(!localStorage.getItem('hkmm-shared-ok')){if(!confirm('共享模式會看到所有人分享的文字；你按「分享」的文字也會連同署名公開給所有人。\n確定開啟嗎？'))return;localStorage.setItem('hkmm-shared-ok','1')}}catch(e){}}
+  mode=m;try{localStorage.setItem('hkmm-mode',m)}catch(e){}
+  updateModeUI();draw();if(m==='shared')loadRemote();if(curId)openPanel(curId,true)}
+function showSharedSetup(){curId=null;const el=document.getElementById('panel');
+  el.innerHTML=`<div class="row"><b style="flex:1;font-size:17px">共享模式：還沒接上伺服器</b><button onclick="closePanel()">✕</button></div>
+  <div class="yr" style="margin:8px 0;line-height:1.8">共享模式要有一個雲端資料庫，才能存放和讀取所有人的文字。免費方案：</div>
+  <div style="font-size:13px;line-height:1.9">1. 到 supabase.com 免費註冊，建立一個 project。<br>2. 左邊選 SQL Editor，貼上下面這段並按 Run：</div>
+  <textarea readonly style="min-height:190px;font-family:monospace;font-size:11px;line-height:1.5" onclick="this.select()">create table memories(
+ id uuid primary key default gen_random_uuid(),
+ place_key text not null, place_name text,
+ lat double precision, lng double precision, kind text,
+ shop_name text, shop_from int, shop_to int, year int,
+ text text not null check (char_length(text)<=3000),
+ author text default '匿名',
+ created_at timestamptz default now());
+create index on memories(lat,lng);
+create index on memories(place_key);
+alter table memories enable row level security;
+create policy "read" on memories for select using (true);
+create policy "write" on memories for insert with check (true);</textarea>
+  <div style="font-size:13px;line-height:1.9;margin-top:6px">3. Project Settings → API，複製 <b>Project URL</b> 和 <b>anon public</b> key，貼在下面：</div>
+  <input class="f" id="sbu" placeholder="Project URL（https://xxxx.supabase.co）"><input class="f" id="sbk" placeholder="anon public key">
+  <button class="pri" onclick="saveSB()">儲存並開啟共享模式</button>
+  <div class="yr" style="margin-top:10px;line-height:1.7">這裡填的只存在你這個瀏覽器。要讓所有訪客都能用，之後把這兩個值填進 index.html 開頭的 SB 設定，再重新上傳。</div>`;
+  el.classList.add('on')}
+function saveSB(){const u=sbu.value.trim(),k=sbk.value.trim();if(!u||!k)return alert('請填兩個欄位');
+  try{localStorage.setItem('hkmm-sb-url',u);localStorage.setItem('hkmm-sb-key',k)}catch(e){}closePanel();setMode('shared')}
+
+/* ========= 我的足跡（書籤頁） ========= */
+function showBookmarks(){curId=null;const el=document.getElementById('panel');
+  const ws=places.filter(p=>p.entries.length).sort((a,b)=>Math.max(...b.entries.map(e=>e.at))-Math.max(...a.entries.map(e=>e.at)));
+  el.innerHTML=`<div class="row"><b style="flex:1;font-size:17px">🔖 我的足跡</b><button onclick="closePanel()">✕</button></div>
+  <div class="yr" style="margin:6px 0 10px">你寫過文字的地方，共 ${ws.length} 處。點一下飛過去。</div>`+
+  (ws.map(p=>`<div class="shop" style="cursor:pointer" onclick="goPlace('${p.id}')"><div class="nm">${esc(p.name)}</div>
+    <div class="yr">${[esc(p.kind||'地點'),p.entries.length+' 段文字',p.shops.some(s=>s.to!=null)?'含已結業的舊店':''].filter(Boolean).join(' · ')}</div></div>`).join('')
+   ||'<div class="yr">還沒有寫過任何地方。點地圖上的圓點或街道開始。</div>');
+  el.classList.add('on')}
+function goPlace(id){const p=places.find(x=>x.id===id);map.flyTo([p.lat,p.lng],18);openPanel(id)}
+
+updateModeUI();draw();loadOSM();loadSpecials();checkChanges();loadRemote();
 </script>
 </body>
 </html>

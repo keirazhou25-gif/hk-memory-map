@@ -197,9 +197,9 @@ function editShop(id){const s=cur().shops.find(x=>x.id===id);
 /* ========= 匯入 OpenStreetMap：現況 + 歷史快照（時光機用） =========
  現況：Overpass 即時查詢。歷史：Overpass 的 [date:"年份"] 快照（OSM 約 2008 年後才有資料）。
  把「某年有、現在沒有」的店標成灰色虛線＝可能已結業。 */
-const OVP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const OVP=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.openstreetmap.fr/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
 const wayLayer=L.layerGroup().addTo(map), poiLayer=L.layerGroup().addTo(map);
-const osmData={}, fetched=[], snaps={}; let busy=false, tmo=null, curSnap=null;
+const osmData={}, fetched=[], snaps={}; let busy=false, tmo=null, curSnap=null, retry=0;
 const stEl=document.getElementById('status');
 const BLUE={radius:6,color:'#fff',weight:2,fillColor:'#7893b0',fillOpacity:.95};
 const GONE={radius:6,color:'#8d8d89',weight:2,dashArray:'3 3',fillColor:'#fff',fillOpacity:.95};
@@ -210,7 +210,16 @@ const near=(a,b)=>Math.abs(a.lat-b.lat)<.0007&&Math.abs(a.lng-b.lng)<.0007;
 const bbOf=p=>[p.getSouth(),p.getWest(),p.getNorth(),p.getEast()].join(',');
 const rec=p=>({s:p.getSouth(),w:p.getWest(),n:p.getNorth(),e:p.getEast()});
 const POIQ=bb=>`(node["name"]["shop"](${bb});node["name"]["amenity"~"restaurant|cafe|fast_food|bar|pub|bakery|food_court|cinema|theatre|marketplace|pharmacy|bank|clinic|dentist|school|place_of_worship"](${bb});node["name"]["tourism"~"hotel|hostel|museum|gallery|attraction"](${bb}););out body 1500;`;
-async function ovp(q){for(const u of OVP){try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});if(r.ok)return await r.json()}catch(e){}}return null}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function ovp(q,ms=20000){ /* 先問第一台，2.5 秒沒回應就同時問下一台，誰先回就用誰 */
+  const ctl=OVP.map(()=>new AbortController()),body='data='+encodeURIComponent(q);
+  try{const r=await Promise.any(OVP.map(async(u,i)=>{
+      if(i)await sleep(i*2500);if(ctl[i].signal.aborted)throw 0;
+      const t=setTimeout(()=>ctl[i].abort(),ms);
+      const res=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body,signal:ctl[i].signal});
+      clearTimeout(t);if(!res.ok)throw 0;const j=await res.json();
+      if(!j.elements||(j.remark&&!j.elements.length))throw 0;return{j,i}}));
+    ctl.forEach((c,k)=>{if(k!==r.i)c.abort()});return r.j}catch(e){return null}}
 
 function open_(p,sid){target=sid;openPanel(p.id,true)}
 function adoptPoi(key){let p=places.find(x=>x.osm===key);
@@ -228,29 +237,42 @@ function adoptStreet(name,ll){const key='street:'+name;let p=places.find(x=>x.os
   if(!p){p={id:uid(),osm:key,lat:ll.lat,lng:ll.lng,name,kind:'街道',shops:[],entries:[]};places.push(p);save();draw()}
   open_(p,'place')}
 
-async function loadNow(b){
-  if(inside(b,fetched))return true;
-  const pd=b.pad(.25),bb=bbOf(pd);
-  const data=await ovp(`[out:json][timeout:25];${POIQ(bb)}way["highway"]["name"](${bb});out geom 900;`);
+/* ===== 分區載入：畫面切成小格，逐格載入，先看到先載入的；結果存在瀏覽器 3 天，下次秒開 ===== */
+const CELL=0.01, cellsDone=new Set(), ck=(i,j)=>i+'_'+j;
+function cellsIn(b){const o=[];for(let i=Math.floor(b.getSouth()/CELL);i<=Math.floor(b.getNorth()/CELL);i++)for(let j=Math.floor(b.getWest()/CELL);j<=Math.floor(b.getEast()/CELL);j++)o.push([i,j]);return o}
+function addPoi(r){const key='node/'+r.i;if(osmData[key])return;
+  osmData[key]={name:r.n,lat:r.la,lng:r.lo,kind:r.k};if(places.some(p=>p.osm===key))return;
+  const c=L.circleMarker([r.la,r.lo],BLUE).addTo(poiLayer);
+  c.bindTooltip(r.n+' · '+r.k,{direction:'top',offset:[0,-4]});c.on('click',()=>{if(!adding)adoptPoi(key)});osmData[key].layer=c}
+function addWay(r){const key='way/'+r.i;if(osmData[key])return;osmData[key]=1;
+  const pl=L.polyline(r.g,{weight:18,opacity:.01,color:'#26446a',lineCap:'round'}).addTo(wayLayer);
+  pl.bindTooltip(r.n,{sticky:true,direction:'top'});
+  pl.on('mouseover',()=>pl.setStyle({opacity:.3}));pl.on('mouseout',()=>pl.setStyle({opacity:.01}));
+  pl.on('click',e=>{if(!adding)adoptStreet(r.n,e.latlng)})}
+function ingest(c){c.p.forEach(addPoi);c.w.forEach(addWay)}
+async function loadCell(i,j){
+  const key='ovc1:'+ck(i,j);
+  try{const c=JSON.parse(localStorage.getItem(key));if(c&&Date.now()-c.t<3*864e5){ingest(c);cellsDone.add(ck(i,j));return true}}catch(e){}
+  const bb=[i*CELL,j*CELL,(i+1)*CELL,(j+1)*CELL].join(',');
+  const data=await ovp(`[out:json][timeout:25];${POIQ(bb)}way["highway"]["name"]["highway"!~"footway|path|steps|service|track|cycleway|corridor|bridleway|proposed|construction"](${bb});out geom 400;`);
   if(!data)return false;
+  const c={t:Date.now(),p:[],w:[]};
   data.elements.forEach(el=>{
-    if(el.type==='node'){const key='node/'+el.id;if(osmData[key])return;
-      const name=nameOf(el.tags);osmData[key]={name,lat:el.lat,lng:el.lon,kind:kindOf(el.tags)};
-      if(places.some(p=>p.osm===key))return;
-      const c=L.circleMarker([el.lat,el.lon],BLUE).addTo(poiLayer);
-      c.bindTooltip(name+' · '+osmData[key].kind,{direction:'top',offset:[0,-4]});
-      c.on('click',()=>{if(!adding)adoptPoi(key)});osmData[key].layer=c;
-    }else if(el.type==='way'&&el.geometry){const key='way/'+el.id;if(osmData[key])return;osmData[key]=1;
-      const name=nameOf(el.tags),pl=L.polyline(el.geometry.map(g=>[g.lat,g.lon]),{weight:18,opacity:.01,color:'#26446a',lineCap:'round'}).addTo(wayLayer);
-      pl.bindTooltip(name,{sticky:true,direction:'top'});
-      pl.on('mouseover',()=>pl.setStyle({opacity:.3}));pl.on('mouseout',()=>pl.setStyle({opacity:.01}));
-      pl.on('click',e=>{if(!adding)adoptStreet(name,e.latlng)})}});
-  fetched.push(rec(pd));return true}
+    if(el.type==='node')c.p.push({i:el.id,la:el.lat,lo:el.lon,n:nameOf(el.tags),k:kindOf(el.tags)});
+    else if(el.type==='way'&&el.geometry&&nameOf(el.tags))c.w.push({i:el.id,n:nameOf(el.tags),g:el.geometry.map(g=>[+g.lat.toFixed(5),+g.lon.toFixed(5)])})});
+  ingest(c);cellsDone.add(ck(i,j));
+  try{localStorage.setItem(key,JSON.stringify(c))}catch(e){try{Object.keys(localStorage).filter(k=>k.startsWith('ovc1:')).forEach(k=>localStorage.removeItem(k))}catch(x){}}
+  return true}
+async function loadNow(b,prog){
+  const ctr=b.getCenter(),d=a=>((a[0]+.5)*CELL-ctr.lat)**2+((a[1]+.5)*CELL-ctr.lng)**2;
+  const miss=cellsIn(b).filter(([i,j])=>!cellsDone.has(ck(i,j))).sort((a,z)=>d(a)-d(z));
+  let n=0;for(const [i,j] of miss){if(!await loadCell(i,j))return false;n++;prog&&prog(n,miss.length);poiLayer.eachLayer(l=>l.bringToFront&&l.bringToFront())}
+  return true}
 
 async function loadSnap(b,y){
   const sn=snaps[y]||(snaps[y]={fetched:[],data:{},layer:L.layerGroup()});
   if(!inside(b,sn.fetched)){
-    const pd=b.pad(.25);
+    const pd=b.pad(.05);
     const data=await ovp(`[out:json][timeout:40][date:"${y}-07-01T00:00:00Z"];${POIQ(bbOf(pd))}`);
     if(!data)return null;
     data.elements.forEach(el=>{if(el.type!=='node')return;const key='node/'+el.id;if(sn.data[key])return;
@@ -272,7 +294,7 @@ function showMode(y){
   if(y==='none'){map.removeLayer(poiLayer);return}
   if(y==null){if(!map.hasLayer(poiLayer))poiLayer.addTo(map);return}
   map.removeLayer(poiLayer);curSnap=snaps[y].layer.addTo(map)}
-const covered=(b,y)=>inside(b,(y==null||y>=NOW||y<2008)?fetched:(snaps[y]?snaps[y].fetched:[]));
+const covered=(b,y)=>(y==null||y>=NOW||y<2008)?cellsIn(b).every(([i,j])=>cellsDone.has(ck(i,j))):inside(b,snaps[y]?snaps[y].fetched:[]);
 
 async function loadOSM(){
   const b=map.getBounds(),y=viewYear;
@@ -280,13 +302,13 @@ async function loadOSM(){
   if(busy)return;busy=true;let done=false;
   try{
     stEl.textContent=y==null?'載入此區域的店舖與街道…':`載入 ${y} 年的歷史快照…（可能要十幾秒）`;
-    if(!await loadNow(b)){stEl.textContent='載入失敗（伺服器忙碌），稍後移動一下地圖會再試';return}
+    if(!await loadNow(b,(n,m)=>{if(y==null)stEl.textContent=`載入中 ${n}/${m} 個區塊…（載入好的會先顯示）`})){stEl.textContent='OSM 伺服器忙碌，已先顯示載入到的部分，會自動重試…';if(++retry<=6)setTimeout(loadOSM,5000*retry);return}
     if(y==null||y>=NOW){showMode(null);stEl.textContent='點擊店舖圓點或街道即可開始寫'}
     else if(y<2008){showMode('none');stEl.textContent=`OSM 在 2008 年之前幾乎沒有資料，${y} 年只顯示你寫過的地點`}
     else{const r=await loadSnap(b,y);
       if(!r){stEl.textContent='歷史資料載入失敗，稍後再拖一下時光機重試';return}
       showMode(y);stEl.textContent=`${y} 年：${r.tot} 個店舖，其中 ${r.gone} 個現已不在（灰色虛線＝可能已結業，點擊可記錄）`}
-    done=true;
+    done=true;retry=0;
   }finally{busy=false}
   if(done&&(y!==viewYear||!covered(map.getBounds(),viewYear)))setTimeout(loadOSM,300)}
 map.on('moveend',()=>{clearTimeout(tmo);tmo=setTimeout(loadOSM,500)});

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>港憶地圖 · 簡約</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#f6f6f4;--ink:#1b1b1b;--mute:#8d8d89;--open:#26446a;--closed:#a8a8a4;--street:#7893b0;--line:#e3e3df;--card:#fff}
+
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font-family:"PingFang HK","Noto Sans TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink)}
+#top{position:absolute;z-index:1000;top:12px;left:12px;right:12px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}
+#top>*{pointer-events:auto;font-size:14px}
+#top input[type=text]{border:0;outline:0;background:transparent;color:var(--ink);width:150px;font-size:14px}
+#map{position:absolute;inset:0}#map.adding{cursor:crosshair}
+#panel{position:absolute;z-index:1001;top:0;right:0;bottom:0;width:min(410px,100%);overflow:auto;transform:translateX(100%);transition:.3s}
+#panel.on{transform:none}
+#timebar{display:none;align-items:center;gap:8px}#timebar.on{display:flex}
+button{font:inherit;cursor:pointer}button.sm{font-size:12px;padding:2px 8px}
+.row{display:flex;gap:6px;align-items:center}
+textarea,input.f,select{width:100%;font:inherit;margin:3px 0}
+textarea{min-height:110px;resize:vertical;line-height:1.8}
+.shop .yr,.yr{font-size:12px;color:var(--mute)}
+.legend{font-size:12px;color:var(--mute)}.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 10px;vertical-align:middle}
+
+#top>*{background:#fff;border:1px solid var(--line);border-radius:4px;padding:8px 13px}
+#top h1{font-size:13px;margin:0;padding:9px 16px;font-weight:500;letter-spacing:.28em;color:var(--ink)}
+button{background:#fff;color:var(--ink);border:1px solid var(--ink);border-radius:3px;padding:5px 12px;letter-spacing:.04em;transition:.15s}
+button:hover{background:var(--ink);color:#fff}
+button.pri{background:var(--open);border-color:var(--open);color:#fff}
+button.pri:hover{background:#1b3250}
+input[type=range]{accent-color:var(--open)}
+#panel{background:#fff;border-left:1px solid var(--line);padding:26px 24px}
+textarea,input.f,select{background:#fafaf8;color:var(--ink);border:1px solid var(--line);border-radius:3px;padding:9px}
+textarea:focus,input.f:focus,select:focus{outline:0;border-color:var(--open);background:#fff}
+h3{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--mute);margin:26px 0 6px;font-weight:600}
+.leaflet-tile-pane{filter:grayscale(1) contrast(.96)}
+.leaflet-bar a{border-radius:0!important;color:var(--ink)}
+.pin{width:14px;height:14px;margin:19px 6px 0;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #1b1b1b33}
+.pin.open{background:var(--open)}
+.pin.street{background:var(--street)}
+.pin.closed{background:#fff;border:2px solid var(--closed);box-shadow:none}
+.badge{font-size:10px;letter-spacing:.1em;padding:1px 7px;border-radius:2px;margin-left:8px;border:1px solid}
+.badge.open{color:var(--open);border-color:var(--open)}
+.badge.closed{color:var(--closed);border-color:var(--closed)}
+.badge.future{color:var(--street);border-color:var(--street)}
+.shop{border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:10px 2px;margin:0}
+.shop.closed .nm{color:var(--mute)}
+.shop.sel{border-left:2px solid var(--open);padding-left:10px}
+.shop .nm{font-weight:600}
+.entry{border-left:1px solid var(--open);padding:4px 14px;margin:14px 0;white-space:pre-wrap;line-height:1.95;font-size:14px}
+.entry.old{border-color:var(--closed);color:#5f5f5b;font-family:"Songti TC","Noto Serif TC",serif;background:#f6f6f4}
+.entry .meta{font-size:11px;color:var(--mute);margin-bottom:4px;letter-spacing:.04em;white-space:normal}
+summary{color:var(--open)}
+</style>
+</head>
+<body>
+<div id="top">
+  <h1>港憶地圖</h1>
+  <div><input id="q" type="text" placeholder="搜尋街道／店名…"><button onclick="search()">搜</button></div>
+  <button id="addBtn" onclick="toggleAdd()">＋ 標記新地點</button>
+  <div class="row"><label><input type="checkbox" id="tm" onchange="toggleTime()"> 🕰 時光機</label>
+    <span id="timebar"><input type="range" id="yr" min="1950" max="2026" value="2026" oninput="setYear()"><b id="yrv">2026</b></span></div>
+  <div class="legend"><i style="background:var(--open)"></i>營業中<i style="background:var(--closed)"></i>已結業<i style="background:var(--street)"></i>街道/空間</div>
+  <button onclick="exportData()">匯出</button>
+  <button onclick="document.getElementById('imp').click()">匯入</button>
+  <input id="imp" type="file" accept=".json" hidden onchange="importData(event)">
+</div>
+<div id="map"></div>
+<div id="panel"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+/* ========= 資料模型 =========
+ place(地點，永久錨點) → shops(在這個地點出現過的店，有開/結業年) → entries(文字，可掛在某間店或地點本身)
+ 這樣舊店的回憶永遠屬於「那間店」，新店開在同一位置也不會覆蓋它。 */
+const KEY='hk-memory-map-v1', NOW=new Date().getFullYear();
+let places=load(), map, markers={}, adding=false, viewYear=null, curId=null, target='place';
+
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.length)return d}catch(e){}
+  return [
+   {id:'d1',lat:22.3197,lng:114.1694,name:'示例｜旺角某條街（可刪除）',shops:[
+     {id:'s1',name:'示例舊茶餐廳',from:1975,to:2019},{id:'s2',name:'示例新手搖飲店',from:2021,to:null}],
+     entries:[{id:'e1',shop:'s1',year:1995,at:Date.now(),text:'放學後常和同學坐在窗邊卡位，奶茶總是很濃，老闆娘記得我們每個人要什麼。'},
+              {id:'e2',shop:'place',year:2024,at:Date.now(),text:'這條街的黃昏，還是一樣吵，一樣有人情味。'}]}
+  ]}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(places))}catch(e){alert('瀏覽器儲存失敗，請用匯出備份')}}
+const uid=()=>Math.random().toString(36).slice(2,9);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const Y=()=>viewYear??NOW;
+const isOpenAt=(s,y)=>s.from<=y&&(s.to==null||s.to>=y);
+function state(p){ if(!p.shops.length)return'street';
+  return p.shops.some(s=>isOpenAt(s,Y()))?'open':'closed'}
+
+/* ========= 地圖（OpenStreetMap；之後可換 Google Maps / Mapbox） ========= */
+map=L.map('map',{zoomControl:false}).setView([22.3193,114.1694],14);
+L.control.zoom({position:'bottomleft'}).addTo(map);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+  {maxZoom:19,attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+map.on('click',e=>{ if(!adding)return;
+  const n=prompt('這個地點／街道叫什麼？');
+  if(n){const p={id:uid(),lat:e.latlng.lat,lng:e.latlng.lng,name:n,shops:[],entries:[]};
+    places.push(p);save();draw();openPanel(p.id)}
+  toggleAdd();});
+
+function draw(){
+  Object.values(markers).forEach(m=>m.remove());markers={};
+  places.forEach(p=>{
+    const ic=L.divIcon({className:'',html:`<div class="pin ${state(p)}"></div>`,iconSize:[26,26],iconAnchor:[13,26]});
+    markers[p.id]=L.marker([p.lat,p.lng],{icon:ic,title:p.name}).addTo(map).on('click',()=>{if(!adding)openPanel(p.id)});
+  });
+}
+
+/* ========= 時光機 ========= */
+function toggleTime(){const on=document.getElementById('tm').checked;
+  document.getElementById('timebar').classList.toggle('on',on);viewYear=on?+document.getElementById('yr').value:null;
+  refresh()}
+function setYear(){viewYear=+document.getElementById('yr').value;document.getElementById('yrv').textContent=viewYear;refresh()}
+function refresh(){draw();if(curId)openPanel(curId,true)}
+
+/* ========= 新增模式 / 搜尋 ========= */
+function toggleAdd(){adding=!adding;document.getElementById('map').classList.toggle('adding',adding);
+  document.getElementById('addBtn').className=adding?'pri':'';
+  document.getElementById('addBtn').textContent=adding?'點擊地圖放置圖釘…（再按取消）':'＋ 標記新地點'}
+async function search(){const q=document.getElementById('q').value.trim();if(!q)return;
+  try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=hk&accept-language=zh-HK&q='+encodeURIComponent(q));
+    const d=await r.json();if(!d.length)return alert('找不到，試試更完整的名稱');
+    const {lat,lon,display_name}=d[0];map.flyTo([+lat,+lon],18);
+    if(confirm('在這裡建立地點？\n'+display_name.slice(0,60))){
+      const p={id:uid(),lat:+lat,lng:+lon,name:q,shops:[],entries:[]};places.push(p);save();draw();openPanel(p.id)}
+  }catch(e){alert('搜尋失敗（需連網）')}}
+
+/* ========= 側邊面板 ========= */
+function openPanel(id,keep){
+  const p=places.find(x=>x.id===id);if(!p)return;curId=id;
+  if(!keep)target='place';
+  if(target!=='place'&&!p.shops.find(s=>s.id===target))target='place';
+  const shops=[...p.shops].sort((a,b)=>a.from-b.from);
+  const shopHtml=shops.map(s=>{
+    const open=isOpenAt(s,Y()),future=s.from>Y(),ended=s.to!=null&&s.to<Y();
+    const bd=future?'<span class="badge future">尚未開業</span>':ended?'<span class="badge closed">已結業</span>':'<span class="badge open">營業中</span>';
+    const dead=s.to!=null&&viewYear==null?'closed':(open?'':'closed');
+    return `<div class="shop ${dead} ${target===s.id?'sel':''}">
+      <div class="row"><span class="nm">${esc(s.name)}</span>${bd}<span style="flex:1"></span>
+      <button class="sm" onclick="pick('${s.id}')">在此寫作</button><button class="sm" onclick="delShop('${s.id}')">✕</button></div>
+      <div class="yr">${s.from} – ${s.to??'至今'}</div></div>`}).join('')||'<div class="yr">還沒有店鋪，可先直接寫街道的文字</div>';
+  const opts=`<option value="place">📍 這個地點／街道本身</option>`+shops.map(s=>`<option value="${s.id}" ${target===s.id?'selected':''}>🏪 ${esc(s.name)}（${s.from}–${s.to??'至今'}）</option>`).join('');
+  const groups=[{k:'place',label:'📍 地點本身',old:false}].concat(shops.map(s=>({k:s.id,label:'🏪 '+s.name,old:s.to!=null})));
+  const ent=groups.map(g=>{const es=p.entries.filter(e=>e.shop===g.k).sort((a,b)=>(a.year||0)-(b.year||0));
+    if(!es.length)return'';
+    return `<h3>${esc(g.label)}</h3>`+es.map(e=>`<div class="entry ${g.old?'old':''}"><div class="meta">${e.year?'記憶中的 '+e.year+' 年 · ':''}寫於 ${new Date(e.at).toLocaleDateString('zh-HK')}
+      <a href="#" onclick="delEntry('${e.id}');return false" style="float:right;color:var(--mute)">刪除</a></div>${esc(e.text)}</div>`).join('')}).join('')||'<div class="yr">這裡還沒有文字，寫下第一段吧。</div>';
+  const el=document.getElementById('panel');
+  el.innerHTML=`<div class="row"><input class="f" value="${esc(p.name)}" onchange="rename('${p.id}',this.value)" style="font-weight:700;font-size:17px">
+    <button onclick="closePanel()">✕</button></div>
+    <div class="row"><span class="yr" style="flex:1">${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</span><button class="sm" onclick="delPlace('${p.id}')">刪除地點</button></div>
+    <h3>這個位置的店鋪時間線</h3>${shopHtml}
+    <details><summary style="cursor:pointer;font-size:13px">＋ 新增店鋪</summary>
+      <input class="f" id="sn" placeholder="店名">
+      <div class="row"><input class="f" id="sf" type="number" placeholder="開業年" min="1900" max="2100">
+      <input class="f" id="st" type="number" placeholder="結業年（營業中請留空）" min="1900" max="2100"></div>
+      <button class="pri" onclick="addShop()">加入</button></details>
+    <h3>寫一段文字</h3>
+    <select onchange="target=this.value;openPanel('${p.id}',true)">${opts}</select>
+    <input class="f" id="ey" type="number" placeholder="這段記憶發生在哪一年（選填）">
+    <textarea id="et" placeholder="在這裡寫下你與這個地方的故事…"></textarea>
+    <button class="pri" onclick="addEntry()">發佈</button>${ent}`;
+  el.classList.add('on');
+}
+function closePanel(){curId=null;document.getElementById('panel').classList.remove('on')}
+const cur=()=>places.find(x=>x.id===curId);
+function pick(id){target=id;openPanel(curId,true);document.getElementById('et').focus()}
+function rename(id,v){places.find(x=>x.id===id).name=v;save()}
+function addShop(){const n=sn.value.trim(),f=+sf.value,t=st.value?+st.value:null;
+  if(!n||!f)return alert('請填店名與開業年');if(t&&t<f)return alert('結業年不能早於開業年');
+  const s={id:uid(),name:n,from:f,to:t};cur().shops.push(s);target=s.id;save();draw();openPanel(curId,true)}
+function delShop(id){if(!confirm('刪除這間店？它的文字也會一併刪除'))return;const p=cur();
+  p.shops=p.shops.filter(s=>s.id!==id);p.entries=p.entries.filter(e=>e.shop!==id);save();draw();openPanel(curId)}
+function addEntry(){const t=et.value.trim();if(!t)return;
+  cur().entries.push({id:uid(),shop:target,year:ey.value?+ey.value:null,at:Date.now(),text:t});save();openPanel(curId,true)}
+function delEntry(id){const p=cur();p.entries=p.entries.filter(e=>e.id!==id);save();openPanel(curId,true)}
+function delPlace(id){if(!confirm('刪除整個地點及其所有文字？'))return;places=places.filter(p=>p.id!==id);save();closePanel();draw()}
+
+/* ========= 匯出入（備份用，之後換成雲端資料庫） ========= */
+function exportData(){const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(places,null,1)],{type:'application/json'}));
+  a.download='hk-memory-map.json';a.click()}
+function importData(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>{try{places=JSON.parse(r.result);save();draw();closePanel()}catch(x){alert('檔案格式不正確')}};r.readAsText(f)}
+
+draw();
+</script>
+</body>
+</html>

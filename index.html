@@ -93,7 +93,7 @@ summary{color:var(--open)}
 const KEY='hk-memory-map-v1', NOW=new Date().getFullYear();
 let places=load(), map, markers={}, adding=false, viewYear=null, curId=null, target='place';
 /* 共享模式需要一個 Supabase 專案：把 Project URL 和 anon key 填在這裡，所有訪客就都能用共享模式。 */
-const SB={url:'',key:''};
+const SB={url:'https://iwojsghfvkojhpgnkczv.supabase.co',key:'sb_publishable_O4wZLNZm-5XuEe7jM53J2A_OmNM60wa'};
 const cfg=()=>({url:SB.url||localStorage.getItem('hkmm-sb-url')||'',key:SB.key||localStorage.getItem('hkmm-sb-key')||''});
 const sbOK=()=>{const c=cfg();return !!(c.url&&c.key)};
 let mode=(()=>{try{return localStorage.getItem('hkmm-mode')==='shared'?'shared':'personal'}catch(e){return'personal'}})();

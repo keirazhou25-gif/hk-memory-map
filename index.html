@@ -55,6 +55,7 @@ h3{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--mute)
 summary{color:var(--open)}
 #status{position:absolute;z-index:1000;left:50%;transform:translateX(-50%);bottom:16px;background:#fff;border:1px solid var(--line);border-radius:4px;padding:6px 14px;font-size:12px;color:var(--mute);letter-spacing:.04em;max-width:90%}
 .leaflet-tooltip{font-size:12px;border-radius:3px}
+#alertbar{display:none;position:absolute;z-index:1000;left:12px;top:78px;background:var(--open);color:#fff;border-radius:4px;padding:8px 14px;font-size:13px;cursor:pointer;letter-spacing:.03em}
 </style>
 </head>
 <body>
@@ -70,7 +71,7 @@ summary{color:var(--open)}
   <input id="imp" type="file" accept=".json" hidden onchange="importData(event)">
 </div>
 <div id="map"></div>
-<div id="panel"></div><div id="status">放大到街道層級，會自動顯示現有店舖與街道</div>
+<div id="panel"></div><div id="alertbar" onclick="showReview()"></div><div id="status">放大到街道層級，會自動顯示現有店舖與街道</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -214,11 +215,11 @@ async function ovp(q){for(const u of OVP){try{const r=await fetch(u,{method:'POS
 function open_(p,sid){target=sid;openPanel(p.id,true)}
 function adoptPoi(key){let p=places.find(x=>x.osm===key);
   if(!p){const d=osmData[key],sid=uid();
-    p={id:uid(),osm:key,lat:d.lat,lng:d.lng,name:d.name,kind:d.kind,shops:[{id:sid,name:d.name,from:null,to:null}],entries:[]};
+    p={id:uid(),osm:key,lat:d.lat,lng:d.lng,name:d.name,kind:d.kind,osmName:d.name,seen:NOW,shops:[{id:sid,name:d.name,from:null,to:null}],entries:[]};
     places.push(p);save();if(d.layer)poiLayer.removeLayer(d.layer);draw()}
   open_(p,p.shops[0]?p.shops[0].id:'place')}
 function adoptSnap(y,key){const d=snaps[y].data[key];let p=places.find(x=>x.osm===key);
-  if(!p){p={id:uid(),osm:key,lat:d.lat,lng:d.lng,name:d.name,kind:d.kind,entries:[],
+  if(!p){p={id:uid(),osm:key,lat:d.lat,lng:d.lng,name:d.name,kind:d.kind,entries:[],osmName:d.name,seen:d.gone?null:NOW,
       shops:[{id:uid(),name:d.name,from:null,to:d.gone?y:null,approx:!!d.gone}]};
     places.push(p);save();if(d.layer)d.layer.remove();
     if(osmData[key]&&osmData[key].layer)poiLayer.removeLayer(osmData[key].layer);draw()}
@@ -290,7 +291,43 @@ async function loadOSM(){
   if(done&&(y!==viewYear||!covered(map.getBounds(),viewYear)))setTimeout(loadOSM,300)}
 map.on('moveend',()=>{clearTimeout(tmo);tmo=setTimeout(loadOSM,500)});
 
-draw();loadOSM();
+
+/* ========= 自動偵測：你記錄過的店在 OSM 上消失／改名 → 建議轉為「回憶篇章」 =========
+ 每次打開網站，用 id 向 OSM 查你已記錄的店（很輕量）。偵測到變動不會直接改，由你確認，避免 OSM 整理資料造成誤判。 */
+let changes=[];
+async function checkChanges(){
+  const ps=places.filter(p=>p.osm&&p.osm.startsWith('node/')&&p.shops.some(s=>s.to==null));
+  if(!ps.length)return;
+  const data=await ovp(`[out:json][timeout:25];node(id:${ps.map(p=>p.osm.slice(5)).slice(0,400).join(',')});out body;`);
+  if(!data)return;
+  const by={};data.elements.forEach(e=>by['node/'+e.id]=e);
+  changes=[];
+  ps.forEach(p=>{const e=by[p.osm],t=(e&&e.tags)||{};let type=null,nn=null;
+    const alive=e&&t.name&&(t.shop||t.amenity||t.tourism)&&!t['disused:shop']&&t.shop!=='vacant';
+    if(!alive)type='gone';
+    else{const nm=nameOf(t);if(p.osmName&&nm!==p.osmName){type='renamed';nn=nm}else{p.osmName=p.osmName||nm;p.seen=NOW}}
+    if(type&&p.ignore!==type+(nn||''))changes.push({pid:p.id,type,nn})});
+  save();updateBar()}
+function updateBar(){const el=document.getElementById('alertbar');
+  el.style.display=changes.length?'block':'none';
+  el.textContent=`🕯 ${changes.length} 間店在 OpenStreetMap 上疑似已結業或換店 · 點此查看`}
+function showReview(){curId=null;const el=document.getElementById('panel');
+  el.innerHTML=`<div class="row"><b style="flex:1;font-size:17px">OpenStreetMap 上有 ${changes.length} 處變動</b><button onclick="closePanel()">✕</button></div>
+  <div class="yr" style="margin:8px 0;line-height:1.7">以下是你記錄過的店。按「轉為回憶」會把它變成舊店，你寫的文字全部保留；如果只是資料整理造成的誤判，按「忽略」。</div>`+
+  changes.map((c,i)=>{const p=places.find(x=>x.id===c.pid);
+    return `<div class="shop"><div class="nm">${esc(p.name)}</div><div class="yr">${c.type==='gone'?'在 OSM 上已找不到，疑似結業':'店名在 OSM 上變成「'+esc(c.nn)+'」，疑似換了新店'}</div>
+    <div class="row" style="margin-top:6px"><button class="sm pri" onclick="applyChange(${i})">轉為回憶</button><button class="sm" onclick="ignoreChange(${i})">忽略</button></div></div>`}).join('');
+  el.classList.add('on')}
+function afterReview(){updateBar();changes.length?showReview():closePanel()}
+function applyChange(i){const c=changes[i],p=places.find(x=>x.id===c.pid);
+  const s=p.shops.find(x=>x.to==null&&x.name===p.osmName)||p.shops.find(x=>x.to==null);
+  if(s){s.to=p.seen||NOW;s.approx=true}
+  if(c.type==='renamed'){p.shops.push({id:uid(),name:c.nn,from:NOW,to:null});p.osmName=c.nn;p.seen=NOW}
+  save();changes.splice(i,1);draw();afterReview()}
+function ignoreChange(i){const c=changes[i],p=places.find(x=>x.id===c.pid);
+  p.ignore=c.type+(c.nn||'');save();changes.splice(i,1);afterReview()}
+
+draw();loadOSM();checkChanges();
 </script>
 </body>
 </html>

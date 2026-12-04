@@ -119,7 +119,7 @@ const sbOK=()=>{const c=cfg();return !!(c.url&&c.key)};
 let mode=(()=>{try{return localStorage.getItem('hkmm-mode')==='shared'?'shared':'personal'}catch(e){return'personal'}})();
 if(mode==='shared'&&!sbOK())mode='personal';
 const remote={}; let rtm=null;
-const written=p=>p.entries.length>0||p.manual;
+const written=p=>p.entries.length>0;
 
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.length)return d}catch(e){}
   return []}
@@ -148,7 +148,7 @@ map.on('click',e=>{ if(!adding)return;
 /* 留言出現在哪一年：現況＝沒寫年份或寫今年；時光機＝剛好是那一年（2008 年這格包含更早的年份） */
 const isNow=()=>viewYear==null||viewYear>=NOW;
 const eMatch=y=>isNow()?(y==null||y>=NOW):(y!=null&&(viewYear<=2008?y<=2008:y===viewYear));
-const visPlace=p=>(isNow()&&p.manual)||p.entries.some(e=>eMatch(e.year));
+const visPlace=p=>p.entries.some(e=>eMatch(e.year));
 function addPin(id,lat,lng,title,cls,bm,fn,col){
   const ic=L.divIcon({className:'',html:`<div class="pw"><div class="pin ${cls}" ${col?`style="--c:${col}"`:''}></div>${bm?'<i class="bm"></i>':''}</div>`,iconSize:[26,26],iconAnchor:[13,26]});
   markers[id]=L.marker([lat,lng],{icon:ic,title}).addTo(map).on('click',()=>{if(!adding)fn()})}
@@ -192,7 +192,7 @@ async function search(){
   meow();const q=document.getElementById('q').value.trim().replace(/[^\p{L}\p{N} ]/gu,'');if(!q)return;
   const ql=q.toLowerCase(),has=n=>n&&String(n).toLowerCase().includes(ql),seen=new Set(),box=document.getElementById('sres');curRes=[];
   const add=r=>{const k=r.key||r.name+r.lat.toFixed(4);if(seen.has(k))return;seen.add(k);curRes.push(r)};
-  places.forEach(p=>{if(has(p.name))add({key:p.osm||p.id,name:p.name,kind:'我的紀錄',lat:p.lat,lng:p.lng,go:()=>openPanel(p.id)})});
+  places.forEach(p=>{if(p.entries.length&&has(p.name))add({key:p.osm||p.id,name:p.name,kind:'我的紀錄',lat:p.lat,lng:p.lng,go:()=>openPanel(p.id)})});
   Object.entries(remote).forEach(([k,r])=>{if(has(r.name))add({key:k,name:r.name,kind:'共享',lat:r.lat,lng:r.lng,go:()=>adoptRemote(k)})});
   Object.entries(osmData).forEach(([k,d])=>{if(d&&d.name&&has(d.name))add({key:k,name:d.name,kind:d.kind,lat:d.lat,lng:d.lng,go:()=>adoptPoi(k)})});
   if(curRes.length)showRes();else{box.innerHTML='<div class="sr"><span>搜尋中…</span></div>';box.style.display='block'}
@@ -243,7 +243,8 @@ function openPanel(id,keep){
     <button class="pri" onclick="addEntry()">發佈</button>${ent}`;
   el.classList.add('on');
 }
-function closePanel(){curId=null;document.getElementById('panel').classList.remove('on')}
+function pruneEmpty(){const n=places.length;places=places.filter(p=>!(p.manual&&!p.entries.length&&!p.shops.length));if(places.length!==n)save()}
+function closePanel(){curId=null;document.getElementById('panel').classList.remove('on');pruneEmpty();draw()}
 const cur=()=>places.find(x=>x.id===curId);
 function pick(id){target=id;openPanel(curId,true);document.getElementById('et').focus()}
 function rename(id,v){places.find(x=>x.id===id).name=v;save()}
@@ -545,7 +546,7 @@ function showBookmarks(){curId=null;const el=document.getElementById('panel');
   el.classList.add('on')}
 function goPlace(id){const p=places.find(x=>x.id===id);map.flyTo([p.lat,p.lng],18);openPanel(id)}
 
-updateModeUI();draw();loadOSM();loadSpecials();checkChanges();loadRemote();
+pruneEmpty();updateModeUI();draw();loadOSM();loadSpecials();checkChanges();loadRemote();
 </script>
 </body>
 </html>

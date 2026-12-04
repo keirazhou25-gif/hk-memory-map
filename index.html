@@ -66,24 +66,32 @@ summary{color:var(--open)}
 .pin.ghost{background:#fff;border:2px solid var(--c,var(--open))}
 .meta a{color:var(--mute)}
 .sig{text-align:right;font-size:12px;color:var(--mute);margin-top:6px;letter-spacing:.06em;font-family:inherit}
+#sbox{position:relative}
+#sbtn{border:0;padding:0 4px;background:transparent}#sbtn:hover{background:transparent}#sbtn img{height:30px;display:block}
+#sres{display:none;position:absolute;left:0;top:100%;margin-top:8px;width:min(320px,86vw);max-height:55vh;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:4px;box-shadow:0 6px 20px #0002;z-index:1002}
+.sr{padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13px;display:flex;justify-content:space-between;gap:10px}
+.sr:hover{background:var(--bg)}.sr span{color:var(--mute);font-size:11px;white-space:nowrap}
+.spmk.img{background:#fff;border:2px solid var(--c)}
+.spmk.img.gone{border-style:dashed}.spmk.img.gone img{opacity:.5}
+.bub{filter:drop-shadow(0 1px 3px #0006);line-height:0}
 </style>
 </head>
 <body>
 <div id="top">
   <h1>港憶地圖</h1>
-  <div><input id="q" type="text" placeholder="搜尋街道／店名…"><button onclick="search()">搜</button></div>
+  <div id="sbox"><input id="q" type="text" placeholder="搜尋店名／街道…"><button id="sbtn" onclick="search()" title="搜尋"><img src="data:image/png;base64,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" alt="搜尋"></button><div id="sres"></div></div>
   <div class="seg"><button id="mP" onclick="setMode('personal')">個人</button><button id="mS" onclick="setMode('shared')">共享</button></div>
   <button onclick="showBookmarks()">🔖 我的足跡 <b id="bmN">0</b></button>
   <button id="addBtn" onclick="toggleAdd()">＋ 標記新地點</button>
   <div class="row"><label><input type="checkbox" id="tm" onchange="toggleTime()"> 🕰 時光機</label>
-    <span id="timebar"><input type="range" id="yr" min="1950" max="2026" value="2026" oninput="setYear()"><b id="yrv">2026</b></span></div>
-  <div class="legend"><i style="background:var(--open)"></i>營業中<i style="background:var(--closed)"></i>已結業<i style="background:var(--street)"></i>已寫過的街道<i style="background:#7893b0;border:2px solid #fff;box-shadow:0 0 0 1px #aaa"></i>地圖上的店舖（點擊即可寫）<i style="background:#fff;border:2px dashed #8d8d89"></i>當年有、現已不在<i style="background:#8c1d2f"></i>電影院<i style="background:#b7791f"></i>書店</div>
+    <span id="timebar"><input type="range" id="yr" min="2008" max="2026" value="2015" oninput="setYear()"><b id="yrv">2015</b></span></div>
+  <div class="legend"><i style="background:var(--open)"></i>營業中<i style="background:var(--closed)"></i>已結業<i style="background:var(--street)"></i>已寫過的街道<i style="background:#fff;border:2px dashed #8d8d89"></i>當年有、現已不在<i style="background:#8c1d2f"></i>電影院<i style="background:#b7791f"></i>書店</div>
   <button onclick="exportData()">匯出</button>
   <button onclick="document.getElementById('imp').click()">匯入</button>
   <input id="imp" type="file" accept=".json" hidden onchange="importData(event)">
 </div>
 <div id="map"></div>
-<div id="panel"></div><div id="alertbar" onclick="showReview()"></div><div id="status">放大到街道層級，會自動顯示現有店舖與街道</div>
+<div id="panel"></div><div id="alertbar" onclick="showReview()"></div><div id="status">用搜尋找店，或點街道，寫下你的回憶</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -118,23 +126,35 @@ map=L.map('map',{zoomControl:false}).setView([22.3193,114.1694],16);
 L.control.zoom({position:'bottomleft'}).addTo(map);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   {maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+map.on('click',()=>{document.getElementById('sres').style.display='none'});
 map.on('click',e=>{ if(!adding)return;
   const n=prompt('這個地點／街道叫什麼？');
   if(n){const p={id:uid(),lat:e.latlng.lat,lng:e.latlng.lng,name:n,manual:true,shops:[],entries:[]};
     places.push(p);save();draw();openPanel(p.id)}
   toggleAdd();});
 
+/* 留言出現在哪一年：現況＝沒寫年份或寫今年；時光機＝剛好是那一年（2008 年這格包含更早的年份） */
+const isNow=()=>viewYear==null||viewYear>=NOW;
+const eMatch=y=>isNow()?(y==null||y>=NOW):(y!=null&&(viewYear<=2008?y<=2008:y===viewYear));
+const visPlace=p=>(isNow()&&p.manual)||p.entries.some(e=>eMatch(e.year));
 function addPin(id,lat,lng,title,cls,bm,fn,col){
   const ic=L.divIcon({className:'',html:`<div class="pw"><div class="pin ${cls}" ${col?`style="--c:${col}"`:''}></div>${bm?'<i class="bm"></i>':''}</div>`,iconSize:[26,26],iconAnchor:[13,26]});
   markers[id]=L.marker([lat,lng],{icon:ic,title}).addTo(map).on('click',()=>{if(!adding)fn()})}
+function addBubble(id,lat,lng,title,col,hollow,fn){
+  const f=hollow?'#fff':col,k=hollow?col:'#fff';
+  const svg=`<svg width="30" height="30" viewBox="0 0 30 30"><path d="M5 4h20a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H15l-6 5v-5H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z" fill="${f}" stroke="${hollow?col:'#fff'}" stroke-width="2"/><circle cx="9.5" cy="13" r="1.7" fill="${k}"/><circle cx="15" cy="13" r="1.7" fill="${k}"/><circle cx="20.5" cy="13" r="1.7" fill="${k}"/></svg>`;
+  const ic=L.divIcon({className:'',html:`<div class="bub">${svg}</div>`,iconSize:[30,30],iconAnchor:[15,28]});
+  markers[id]=L.marker([lat,lng],{icon:ic,title,zIndexOffset:800}).addTo(map).on('click',()=>{if(!adding)fn()})}
 function draw(){
   Object.values(markers).forEach(m=>m.remove());markers={};
-  const wk=new Set();
-  places.forEach(p=>{if(!written(p))return;wk.add(p.osm||p.id);const sp=SP[p.kind];
-    addPin(p.id,p.lat,p.lng,p.name,state(p)+(sp?' sp':''),p.entries.length>0,()=>openPanel(p.id),sp&&sp.c)});
-  if(mode==='shared')Object.entries(remote).forEach(([k,r])=>{if(wk.has(k))return;const sp=SP[r.kind];
-    addPin('r:'+k,r.lat,r.lng,r.name,'ghost',false,()=>adoptRemote(k),sp&&sp.c)});
-  Object.entries(osmData).forEach(([k,d])=>{if(d&&d.layer){const w=wk.has(k)&&places.some(p=>p.osm===k&&written(p));
+  const wk=new Set(),T=!isNow();
+  places.forEach(p=>{if(!visPlace(p))return;wk.add(p.osm||p.id);const sp=SP[p.kind];
+    if(T)addBubble(p.id,p.lat,p.lng,p.name,sp?sp.c:'#26446a',false,()=>openPanel(p.id));
+    else addPin(p.id,p.lat,p.lng,p.name,state(p)+(sp?' sp':''),p.entries.length>0,()=>openPanel(p.id),sp&&sp.c)});
+  if(mode==='shared')Object.entries(remote).forEach(([k,r])=>{if(wk.has(k)||!r.entries.some(x=>eMatch(x.year)))return;const sp=SP[r.kind];
+    if(T)addBubble('r:'+k,r.lat,r.lng,r.name,sp?sp.c:'#26446a',true,()=>adoptRemote(k));
+    else addPin('r:'+k,r.lat,r.lng,r.name,'ghost',false,()=>adoptRemote(k),sp&&sp.c)});
+  Object.entries(osmData).forEach(([k,d])=>{if(d&&d.layer){const w=wk.has(k);
     if(w)poiLayer.removeLayer(d.layer);else if(!poiLayer.hasLayer(d.layer))poiLayer.addLayer(d.layer)}});
   const n=document.getElementById('bmN');if(n)n.textContent=places.filter(p=>p.entries.length).length}
 
@@ -142,20 +162,36 @@ function draw(){
 function toggleTime(){const on=document.getElementById('tm').checked;
   document.getElementById('timebar').classList.toggle('on',on);viewYear=on?+document.getElementById('yr').value:null;
   refresh()}
-function setYear(){viewYear=+document.getElementById('yr').value;document.getElementById('yrv').textContent=viewYear;refresh()}
+function setYear(){viewYear=+document.getElementById('yr').value;document.getElementById('yrv').textContent=viewYear===2008?'2008（含更早）':viewYear;refresh()}
 function refresh(){draw();if(curId)openPanel(curId,true);clearTimeout(tmo);tmo=setTimeout(loadOSM,600)}
 
 /* ========= 新增模式 / 搜尋 ========= */
 function toggleAdd(){adding=!adding;document.getElementById('map').classList.toggle('adding',adding);
   document.getElementById('addBtn').className=adding?'pri':'';
   document.getElementById('addBtn').textContent=adding?'點擊地圖放置圖釘…（再按取消）':'＋ 標記新地點'}
-async function search(){const q=document.getElementById('q').value.trim();if(!q)return;
-  try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=hk&accept-language=zh-HK&q='+encodeURIComponent(q));
-    const d=await r.json();if(!d.length)return alert('找不到，試試更完整的名稱');
-    const {lat,lon,display_name}=d[0];map.flyTo([+lat,+lon],18);
-    if(confirm('在這裡建立地點？\n'+display_name.slice(0,60))){
-      const p={id:uid(),lat:+lat,lng:+lon,name:q,manual:true,shops:[],entries:[]};places.push(p);save();draw();openPanel(p.id)}
-  }catch(e){alert('搜尋失敗（需連網）')}}
+let curRes=[];
+const HKBB='22.15,113.82,22.57,114.45';
+function showRes(){const box=document.getElementById('sres');
+  box.innerHTML=curRes.length?curRes.slice(0,14).map((r,i)=>`<div class="sr" onclick="pickRes(${i})"><b>${esc(r.name)}</b><span>${esc(r.kind||'')}</span></div>`).join(''):'<div class="sr"><span>找不到，換個關鍵字試試</span></div>';
+  box.style.display='block'}
+function pickRes(i){const r=curRes[i];document.getElementById('sres').style.display='none';map.flyTo([r.lat,r.lng],18);r.go()}
+function newManual(name,lat,lng){const p={id:uid(),lat,lng,name,manual:true,shops:[],entries:[]};places.push(p);save();draw();openPanel(p.id)}
+async function search(){
+  const q=document.getElementById('q').value.trim().replace(/[^\p{L}\p{N} ]/gu,'');if(!q)return;
+  const ql=q.toLowerCase(),has=n=>n&&String(n).toLowerCase().includes(ql),seen=new Set(),box=document.getElementById('sres');curRes=[];
+  const add=r=>{const k=r.key||r.name+r.lat.toFixed(4);if(seen.has(k))return;seen.add(k);curRes.push(r)};
+  places.forEach(p=>{if(has(p.name))add({key:p.osm||p.id,name:p.name,kind:'我的紀錄',lat:p.lat,lng:p.lng,go:()=>openPanel(p.id)})});
+  Object.entries(remote).forEach(([k,r])=>{if(has(r.name))add({key:k,name:r.name,kind:'共享',lat:r.lat,lng:r.lng,go:()=>adoptRemote(k)})});
+  Object.entries(osmData).forEach(([k,d])=>{if(d&&d.name&&has(d.name))add({key:k,name:d.name,kind:d.kind,lat:d.lat,lng:d.lng,go:()=>adoptPoi(k)})});
+  if(curRes.length)showRes();else{box.innerHTML='<div class="sr"><span>搜尋中…</span></div>';box.style.display='block'}
+  const ov=await ovp(`[out:json][timeout:25];(`+['shop','amenity','tourism','leisure'].map(t=>['name','name:en'].map(n=>`nwr["${n}"~"${q}",i]["${t}"](${HKBB});`).join('')).join('')+`way["highway"]["name"~"${q}",i](${HKBB}););out center 60;`,25000);
+  (ov?ov.elements:[]).forEach(el=>{const t=el.tags||{},nm=nameOf(t)||t.name,la=el.lat??(el.center&&el.center.lat),lo=el.lon??(el.center&&el.center.lon);if(!nm||la==null)return;
+    if(t.highway)add({key:'street:'+nm,name:nm,kind:'街道',lat:la,lng:lo,go:()=>adoptStreet(nm,{lat:la,lng:lo})});
+    else{const key=el.type+'/'+el.id,k=kindOf(t);add({key,name:nm,kind:k,lat:la,lng:lo,go:()=>{addPoi({t:el.type,i:el.id,la,lo,n:nm,k});if(!osmData[key])osmData[key]={name:nm,lat:la,lng:lo,kind:k};adoptPoi(key)}})}});
+  if(curRes.length<3){try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=zh-HK&bounded=1&viewbox=113.82,22.57,114.45,22.15&q='+encodeURIComponent(q));
+    (await r.json()).forEach(o=>add({key:'nom:'+o.place_id,name:o.name||o.display_name.split(',')[0],kind:'地點',lat:+o.lat,lng:+o.lon,go:()=>newManual(o.name||o.display_name.split(',')[0],+o.lat,+o.lon)}))}catch(e){}}
+  showRes()}
+document.getElementById('q').addEventListener('keydown',e=>{if(e.key==='Enter')search()});
 
 /* ========= 側邊面板 ========= */
 function openPanel(id,keep){
@@ -189,7 +225,7 @@ function openPanel(id,keep){
       <button class="pri" onclick="addShop()">加入</button></details>
     <h3>寫一段文字</h3>
     <select onchange="target=this.value;openPanel('${p.id}',true)">${opts}</select>
-    <input class="f" id="ey" type="number" placeholder="這段記憶發生在哪一年（選填）">
+    <input class="f" id="ey" type="number" placeholder="這段記憶發生在哪一年（選填）" value="${viewYear!=null&&viewYear<NOW?viewYear:''}">
     <textarea id="et" placeholder="在這裡寫下你與這個地方的故事…"></textarea>
     <input class="f" id="ea" placeholder="署名（寫名字或筆名，留空即匿名）" value="${esc(authorName())}">
     <button class="pri" onclick="addEntry()">發佈</button>${ent}`;
@@ -208,6 +244,7 @@ function addEntry(){const t=et.value.trim();if(!t)return;
   const e={id:uid(),shop:target,year:ey.value?+ey.value:null,at:Date.now(),text:t,author:ea.value.trim()||'匿名'};
   try{localStorage.setItem('hkmm-author',ea.value.trim())}catch(x){}
   cur().entries.push(e);save();draw();
+  if(e.year&&e.year<NOW)setTimeout(()=>{stEl.textContent=`已儲存。這段留言屬於 ${e.year} 年，打開「時光機」拖到 ${Math.max(e.year,2008)} 年，就會在地圖上看到`},300);
   if(mode==='shared'&&sbOK())shareEntry(e.id);else openPanel(curId,true)}
 function delEntry(id){const p=cur();p.entries=p.entries.filter(e=>e.id!==id);save();draw();openPanel(curId,true)}
 function delPlace(id){if(!confirm('刪除整個地點及其所有文字？'))return;const p=places.find(x=>x.id===id);places=places.filter(x=>x.id!==id);save();closePanel();draw()}
@@ -230,21 +267,25 @@ function editShop(id){const s=cur().shops.find(x=>x.id===id);
  把「某年有、現在沒有」的店標成灰色虛線＝可能已結業。 */
 const OVP=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.openstreetmap.fr/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
 const wayLayer=L.layerGroup().addTo(map), poiLayer=L.layerGroup().addTo(map);
-const osmData={}, fetched=[], snaps={}; let busy=false, tmo=null, curSnap=null, retry=0;
+const osmData={}, fetched=[], snaps={}; let busy=false, tmo=null, curSnap=null, retry=0, spLoaded=false;
+const nowCache={};
 const stEl=document.getElementById('status');
 const BLUE={radius:6,color:'#fff',weight:2,fillColor:'#7893b0',fillOpacity:.95};
 const GONE={radius:6,color:'#8d8d89',weight:2,dashArray:'3 3',fillColor:'#fff',fillOpacity:.95};
+const CINE_IMG='data:image/png;base64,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';
 const SP={
- '電影院':{c:'#8c1d2f',emo:'🎬',svg:c=>`<svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 1.5v9l7.5-4.5z" fill="${c}"/></svg>`},
+ '電影院':{c:'#8c1d2f',emo:'🎬',img:1,svg:c=>`<img src="${CINE_IMG}" width="18" height="18" alt="">`},
  '書店':{c:'#b7791f',emo:'📖',svg:c=>`<svg width="14" height="14" viewBox="0 0 14 14"><path d="M1.5 2.6C3.4 2.1 5.5 2.3 7 3.5c1.5-1.2 3.6-1.4 5.5-.9v8.2c-1.9-.5-4-.3-5.5.9-1.5-1.2-3.6-1.4-5.5-.9z" fill="${c}"/></svg>`}};
-const icon=(k,gone)=>L.divIcon({className:'',html:`<div class="spmk${gone?' gone':''}" style="--c:${SP[k].c}">${SP[k].svg(gone?SP[k].c:'#fff')}</div>`,iconSize:[26,26],iconAnchor:[13,13]});
+const icon=(k,gone)=>L.divIcon({className:'',html:`<div class="spmk${gone?' gone':''}${SP[k].img?' img':''}" style="--c:${SP[k].c}">${SP[k].svg(gone?SP[k].c:'#fff')}</div>`,iconSize:[26,26],iconAnchor:[13,13]});
 const nameOf=t=>t['name:zh-HK']||t['name:zh']||t.name;
 const kindOf=t=>t.amenity==='cinema'?'電影院':t.shop==='books'?'書店':t.amenity==='theatre'?'劇院':t.shop?'店舖':t.amenity?'餐飲/服務':t.tourism?'旅遊':'地標';
 const inside=(b,a)=>a.some(x=>b.getSouth()>=x.s&&b.getNorth()<=x.n&&b.getWest()>=x.w&&b.getEast()<=x.e);
 const near=(a,b)=>Math.abs(a.lat-b.lat)<.0007&&Math.abs(a.lng-b.lng)<.0007;
 const bbOf=p=>[p.getSouth(),p.getWest(),p.getNorth(),p.getEast()].join(',');
 const rec=p=>({s:p.getSouth(),w:p.getWest(),n:p.getNorth(),e:p.getEast()});
-const POIQ=bb=>`(node["name"]["shop"](${bb});node["name"]["amenity"~"restaurant|cafe|fast_food|bar|pub|bakery|food_court|cinema|theatre|marketplace|pharmacy|bank|clinic|dentist|school|place_of_worship"](${bb});node["name"]["tourism"~"hotel|hostel|museum|gallery|attraction"](${bb}););out body 1500;(way["amenity"="cinema"]["name"](${bb});relation["amenity"="cinema"]["name"](${bb});way["shop"="books"]["name"](${bb});relation["shop"="books"]["name"](${bb}););out center 150;`;
+const SPQ0=bb=>`(nwr["amenity"="cinema"]["name"](${bb});nwr["shop"="books"]["name"](${bb}););out center 1500;`;
+const SPQ=SPQ0;
+const POIQ=bb=>`(node["name"]["shop"](${bb});node["name"]["amenity"~"restaurant|cafe|fast_food|bar|pub|bakery|food_court|cinema|theatre|marketplace|pharmacy|bank|clinic|dentist|school|place_of_worship"](${bb});node["name"]["tourism"~"hotel|hostel|museum|gallery|attraction"](${bb}););out body 4000;(way["amenity"="cinema"]["name"](${bb});relation["amenity"="cinema"]["name"](${bb});way["shop"="books"]["name"](${bb});relation["shop"="books"]["name"](${bb}););out center 150;`;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function ovp(q,ms=20000){ /* 先問第一台，2.5 秒沒回應就同時問下一台，誰先回就用誰 */
   const ctl=OVP.map(()=>new AbortController()),body='data='+encodeURIComponent(q);
@@ -276,7 +317,7 @@ const CELL=0.01, cellsDone=new Set(), ck=(i,j)=>i+'_'+j;
 function cellsIn(b){const o=[];for(let i=Math.floor(b.getSouth()/CELL);i<=Math.floor(b.getNorth()/CELL);i++)for(let j=Math.floor(b.getWest()/CELL);j<=Math.floor(b.getEast()/CELL);j++)o.push([i,j]);return o}
 function addPoi(r){const key=(r.t||'node')+'/'+r.i;if(osmData[key])return;
   osmData[key]={name:r.n,lat:r.la,lng:r.lo,kind:r.k};
-  const sp=SP[r.k];
+  const sp=SP[r.k];if(!sp)return;
   const c=sp?L.marker([r.la,r.lo],{icon:icon(r.k),zIndexOffset:500}):L.circleMarker([r.la,r.lo],BLUE);
   c.bindTooltip((sp?sp.emo+' ':'')+r.n+' · '+r.k,{direction:'top',offset:[0,sp?-12:-4]});
   c.on('click',()=>{if(!adding)adoptPoi(key)});osmData[key].layer=c;
@@ -288,10 +329,10 @@ function addWay(r){const key='way/'+r.i;if(osmData[key])return;osmData[key]=1;
   pl.on('click',e=>{if(!adding)adoptStreet(r.n,e.latlng)})}
 function ingest(c){c.p.forEach(addPoi);c.w.forEach(addWay)}
 async function loadCell(i,j){
-  const key='ovc2:'+ck(i,j);
+  const key='ovc3:'+ck(i,j);
   try{const c=JSON.parse(localStorage.getItem(key));if(c&&Date.now()-c.t<3*864e5){ingest(c);cellsDone.add(ck(i,j));return true}}catch(e){}
   const bb=[i*CELL,j*CELL,(i+1)*CELL,(j+1)*CELL].join(',');
-  const data=await ovp(`[out:json][timeout:25];${POIQ(bb)}way["highway"]["name"]["highway"!~"footway|path|steps|service|track|cycleway|corridor|bridleway|proposed|construction"](${bb});out geom 400;`);
+  const data=await ovp(`[out:json][timeout:25];way["highway"]["name"]["highway"!~"footway|path|steps|service|track|cycleway|corridor|bridleway|proposed|construction"](${bb});out geom 400;`);
   if(!data)return false;
   const c={t:Date.now(),p:[],w:[]};
   data.elements.forEach(el=>{
@@ -299,7 +340,7 @@ async function loadCell(i,j){
     else if(el.type==='node')c.p.push({i:el.id,la:el.lat,lo:el.lon,n:nameOf(el.tags),k:kindOf(el.tags)});
     else if(el.type==='way'&&el.geometry&&nameOf(el.tags))c.w.push({i:el.id,n:nameOf(el.tags),g:el.geometry.map(g=>[+g.lat.toFixed(5),+g.lon.toFixed(5)])})});
   ingest(c);cellsDone.add(ck(i,j));
-  try{localStorage.setItem(key,JSON.stringify(c))}catch(e){try{Object.keys(localStorage).filter(k=>k.startsWith('ovc2:')).forEach(k=>localStorage.removeItem(k))}catch(x){}}
+  try{localStorage.setItem(key,JSON.stringify(c))}catch(e){try{Object.keys(localStorage).filter(k=>k.startsWith('ovc3:')).forEach(k=>localStorage.removeItem(k))}catch(x){}}
   return true}
 async function loadNow(b,prog){
   const ctr=b.getCenter(),d=a=>((a[0]+.5)*CELL-ctr.lat)**2+((a[1]+.5)*CELL-ctr.lng)**2;
@@ -307,46 +348,62 @@ async function loadNow(b,prog){
   let n=0;for(const [i,j] of miss){if(!await loadCell(i,j))return false;n++;prog&&prog(n,miss.length);poiLayer.eachLayer(l=>l.bringToFront&&l.bringToFront())}
   return true}
 
+function ingestSnap(sn,d){d.elements.forEach(el=>{
+  const la=el.lat??(el.center&&el.center.lat),lo=el.lon??(el.center&&el.center.lon);if(la==null||!el.tags)return;
+  const key=el.type+'/'+el.id;if(sn.data[key])return;
+  sn.data[key]={name:nameOf(el.tags),rn:el.tags.name||'',lat:la,lng:lo,kind:kindOf(el.tags)}})}
+function ingestNow(d){d.elements.forEach(el=>{
+  const la=el.lat??(el.center&&el.center.lat),lo=el.lon??(el.center&&el.center.lon);if(la==null||!el.tags)return;
+  nowCache[el.type+'/'+el.id]={name:nameOf(el.tags),rn:el.tags.name||'',lat:la,lng:lo}})}
 async function loadSnap(b,y){
-  const sn=snaps[y]||(snaps[y]={fetched:[],data:{},layer:L.layerGroup()});
-  if(!inside(b,sn.fetched)){
-    const pd=b.pad(.05);
-    const data=await ovp(`[out:json][timeout:40][date:"${y}-07-01T00:00:00Z"];${POIQ(bbOf(pd))}`);
-    if(!data)return null;
-    data.elements.forEach(el=>{const la=el.lat??(el.center&&el.center.lat),lo=el.lon??(el.center&&el.center.lon);if(la==null||!el.tags)return;
-      const key=el.type+'/'+el.id;if(sn.data[key])return;sn.data[key]={name:nameOf(el.tags),lat:la,lng:lo,kind:kindOf(el.tags)}});
-    sn.fetched.push(rec(pd))}
-  sn.layer.clearLayers();let tot=0,gone=0;
-  const now=Object.values(osmData).filter(v=>v&&v.lat);
+  const sn=snaps[y]||(snaps[y]={fetched:[],data:{},layer:L.layerGroup(),sp:false});
+  const dq=`[date:"${y}-07-01T00:00:00Z"]`;
+  if(!sn.sp){const d=await ovp(`[out:json][timeout:40]${dq};${SPQ(HKBB)}`,45000);if(d){ingestSnap(sn,d);sn.sp=true}}
+  if(map.getZoom()>=16&&!inside(b,sn.fetched)){
+    const pd=b.pad(.05),bb=bbOf(pd);
+    const [a,c]=await Promise.all([ovp(`[out:json][timeout:40]${dq};${POIQ(bb)}`,45000),ovp(`[out:json][timeout:30];${POIQ(bb)}`,35000)]);
+    if(!a||!c)return null;
+    ingestSnap(sn,a);ingestNow(c);sn.fetched.push(rec(pd))}
+  if(!sn.sp&&!sn.fetched.length)return null;
+  return renderSnap(y)}
+function renderSnap(y){const sn=snaps[y];sn.layer.clearLayers();let gone=0;
+  const nowList=[...Object.values(osmData).filter(v=>v&&v.lat),...Object.values(nowCache)];
   for(const [key,d] of Object.entries(sn.data)){
-    if(places.some(p=>p.osm===key&&written(p)))continue;
-    const still=!!osmData[key]||now.some(v=>v.name===d.name&&near(v,d));
-    d.gone=!still;tot++;if(d.gone)gone++;
-    const sp=SP[d.kind];
-    const c=(sp?L.marker([d.lat,d.lng],{icon:icon(d.kind,!still),zIndexOffset:500}):L.circleMarker([d.lat,d.lng],still?BLUE:GONE)).addTo(sn.layer);
-    c.bindTooltip(`${sp?sp.emo+' ':''}${d.name}${still?'':'（現已不在，可能已結業）'}`,{direction:'top',offset:[0,-4]});
+    const sp=SP[d.kind];if(sp&&!spLoaded)continue;
+    const cur=osmData[key]||nowCache[key];
+    const still=sp?(!!cur||nowList.some(v=>v.name===d.name&&near(v,d)))
+      :((cur&&(cur.rn===d.rn||!cur.rn||!d.rn))||nowList.some(v=>(v.rn||v.name)===(d.rn||d.name)&&near(v,d)));
+    d.gone=!still;if(still)continue;
+    if(places.some(p=>p.osm===key&&visPlace(p)))continue;
+    gone++;
+    const c=(sp?L.marker([d.lat,d.lng],{icon:icon(d.kind,true),zIndexOffset:500}):L.circleMarker([d.lat,d.lng],GONE)).addTo(sn.layer);
+    c.bindTooltip(`${sp?sp.emo+' ':''}${d.name}（現已不在，可能已結業）`,{direction:'top',offset:[0,sp?-12:-4]});
     c.on('click',()=>{if(!adding)adoptSnap(y,key)});d.layer=c}
-  return {tot,gone}}
+  return {gone}}
 
 function showMode(y){
   if(curSnap){map.removeLayer(curSnap);curSnap=null}
   if(y==='none'){map.removeLayer(poiLayer);return}
   if(y==null){if(!map.hasLayer(poiLayer))poiLayer.addTo(map);return}
   map.removeLayer(poiLayer);curSnap=snaps[y].layer.addTo(map)}
-const covered=(b,y)=>(y==null||y>=NOW||y<2008)?cellsIn(b).every(([i,j])=>cellsDone.has(ck(i,j))):inside(b,snaps[y]?snaps[y].fetched:[]);
+const covered=(b,y)=>(y==null||y>=NOW)?cellsIn(b).every(([i,j])=>cellsDone.has(ck(i,j))):!!(snaps[y]&&snaps[y].sp&&(map.getZoom()<16||inside(b,snaps[y].fetched)));
 
 async function loadOSM(){
-  const b=map.getBounds(),y=viewYear;
-  if(map.getZoom()<16){stEl.textContent='再放大一點（16 級以上），就會顯示現有店舖與街道';return}
+  const b=map.getBounds(),y=viewYear,T=!isNow();
+  if(!T&&map.getZoom()<16){stEl.textContent='再放大一點（16 級以上），街道才能點';return}
   if(busy)return;busy=true;let done=false;
   try{
-    stEl.textContent=y==null?'載入此區域的店舖與街道…':`載入 ${y} 年的歷史快照…（可能要十幾秒）`;
-    if(!await loadNow(b,(n,m)=>{if(y==null)stEl.textContent=`載入中 ${n}/${m} 個區塊…（載入好的會先顯示）`})){stEl.textContent='OSM 伺服器忙碌，已先顯示載入到的部分，會自動重試…';if(++retry<=6)setTimeout(loadOSM,5000*retry);return}
-    if(y==null||y>=NOW){showMode(null);stEl.textContent='點擊店舖圓點或街道即可開始寫'}
-    else if(y<2008){showMode('none');stEl.textContent=`OSM 在 2008 年之前幾乎沒有資料，${y} 年只顯示你寫過的地點`}
-    else{const r=await loadSnap(b,y);
-      if(!r){stEl.textContent='歷史資料載入失敗，稍後再拖一下時光機重試';return}
-      showMode(y);stEl.textContent=`${y} 年：${r.tot} 個店舖，其中 ${r.gone} 個現已不在（灰色虛線＝可能已結業，點擊可記錄）`}
+    if(!T){
+      stEl.textContent='載入此區域的街道…';
+      if(!await loadNow(b,(n,m)=>{stEl.textContent=`載入中 ${n}/${m} 個區塊…`})){stEl.textContent='OSM 伺服器忙碌，會自動重試…';if(++retry<=6)setTimeout(loadOSM,5000*retry);return}
+      showMode(null);stEl.textContent='用搜尋找店，或點街道，寫下你的回憶'
+    }else{
+      stEl.textContent=`載入 ${y===2008?'2008（含更早）':y} 年的歷史資料…（可能要十幾秒）`;
+      const r=await loadSnap(b,y);
+      if(!r){stEl.textContent='歷史資料載入失敗，稍後會自動重試…';if(++retry<=6)setTimeout(loadOSM,6000*retry);return}
+      showMode(y);
+      stEl.textContent=`${y===2008?'2008（含更早）':y} 年：${r.gone} 間已不在的店（灰色虛線＝可能已結業）${map.getZoom()<16?'；放大到街道層級才看得到一般店舖':''}`
+    }
     done=true;retry=0;
   }finally{busy=false}
   if(done&&(y!==viewYear||!covered(map.getBounds(),viewYear)))setTimeout(loadOSM,300)}
@@ -396,8 +453,8 @@ async function loadSpecials(){let list=null;const key='ovsp1';
     list=d.elements.map(el=>{const la=el.lat??(el.center&&el.center.lat),lo=el.lon??(el.center&&el.center.lon);
       return la==null?null:{t:el.type,i:el.id,la,lo,n:nameOf(el.tags),k:kindOf(el.tags)}}).filter(Boolean);
     try{localStorage.setItem(key,JSON.stringify({t:Date.now(),l:list}))}catch(e){}}
-  list.forEach(addPoi);draw()}
-try{Object.keys(localStorage).filter(k=>k.startsWith('ovc1:')||k==='ovcine1'||k==='ovcine2'||k==='ovsp0').forEach(k=>localStorage.removeItem(k))}catch(e){}
+  list.forEach(addPoi);spLoaded=true;draw()}
+try{Object.keys(localStorage).filter(k=>k.startsWith('ovc1:')||k.startsWith('ovc2:')||k==='ovcine1'||k==='ovcine2'||k==='ovsp0').forEach(k=>localStorage.removeItem(k))}catch(e){}
 
 /* ========= 個人模式 / 共享模式 ========= */
 async function sbFetch(path,opt={}){const c=cfg();
